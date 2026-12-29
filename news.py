@@ -12,6 +12,9 @@ FEEDS = {
     '710': ('en', ['https://mg.co.za/feed/', 'http://rss.iol.io/iol/news/south-africa', 'https://www.dailymaverick.co.za/dmrss/']),
 }
 
+# notas de relleno que no queremos como noticia destacada
+RELLENO = ('clima', 'pronóstico', 'horóscopo', 'quiniela', 'lotería', '/estados-unidos/', 'horoscopo', 'previsão do tempo', 'loteria')
+
 def parse(data):
     items = []
     for node in ET.fromstring(data).iter():
@@ -23,6 +26,8 @@ def parse(data):
             f.setdefault(tag, (child.text or child.get('href') or '').strip())
         title, url = html.unescape(f.get('title', '')), f.get('link', '')
         if not title or not url.startswith(('https://', 'http://')):
+            continue
+        if any(p in (title + ' ' + url).lower() for p in RELLENO):
             continue
         raw = f.get('pubDate') or f.get('published') or f.get('updated') or ''
         try:
