@@ -6,6 +6,10 @@
 <title>TERRAQIA</title>
 <link rel="icon" type="image/png" href="logo.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#050d18">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="TERRAQIA">
 <meta name="claude:search" content="TERRAQIA is a prototype world explorer with a spinning globe. Tap or search a country to open Health, News and Data tabs, and choose the interface language. Dark, space-like design; health figures are still pending.">
 <style>
@@ -18,7 +22,7 @@ button,input,select{font:inherit;color:inherit;background:var(--panel);border:1p
 </head>
 <body>
 <style>header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px}header b{letter-spacing:.25em}.search{padding:0 14px}.search input{width:100%}#stage{flex:1;min-height:0;position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#msg{position:absolute;bottom:6px;width:100%;text-align:center;color:var(--mute);font-size:14px;pointer-events:none;padding:0 14px}</style>
-<header><span style="display:flex;align-items:center;gap:8px"><img src="logo.png" alt="" width="34" height="34"><b>TERRAQIA</b></span><select id="lang" aria-label="Language"></select></header>
+<header><span style="display:flex;align-items:center;gap:8px"><img src="logo.png" alt="" width="34" height="34" style="border-radius:8px"><b>TERRAQIA</b></span><select id="lang" aria-label="Language"></select></header>
 <div class="search"><input id="q" list="list" autocomplete="off"><datalist id="list"></datalist></div>
 <div id="favs" style="display:flex;gap:6px;overflow-x:auto;padding:8px 14px 0;flex-shrink:0"></div>
 <main id="stage"><canvas id="c"></canvas><canvas id="o" style="pointer-events:none"></canvas><canvas id="k" style="pointer-events:none"></canvas><button id="eq" aria-pressed="false" style="position:absolute;top:8px;inset-inline-end:14px;z-index:1;font-size:14px"></button><div id="msg"></div></main>
