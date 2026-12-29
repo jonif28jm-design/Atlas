@@ -218,8 +218,9 @@ let last=0;(function tick(now=0){
   if(spin&&now-last>30){rot[0]+=Math.min(now-last,100)*.006;drift+=.0006;last=now;dirty=true}
   if(zoom>=1.4)spin=false;
   if(dirty){dirty=false;render();sharpen()}requestAnimationFrame(tick)})();
-photo.onerror=()=>{photo.onerror=null;if(window.EARTH)photo.src=window.EARTH};
-photo.src='earth.jpg';
+const fotos=['earth.jpg','Earth.jpg',window.EARTH].filter(Boolean);
+photo.onerror=()=>{if(fotos.length)photo.src=fotos.shift()};
+photo.src=fotos.shift();
 (async()=>{
   const u='https://cdn.jsdelivr.net/npm/world-countries@5.1.0/countries.json';
   try{let m;try{m=await import(u+'/+esm')}catch(e){m=await import(u,{with:{type:'json'}})}addInfo(m.default);panel()}catch(e){console.warn(e)}
