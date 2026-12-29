@@ -10,6 +10,11 @@ FEEDS = {
     '484': ('es', ['https://www.reforma.com/rss/portada.xml', 'https://www.jornada.com.mx/rss/edicion.xml']),
     '152': ('es', ['https://www.lanacion.cl/feed/', 'https://www.theclinic.cl/feed/', 'https://www.ciperchile.cl/feed/']),
     '710': ('en', ['https://mg.co.za/feed/', 'http://rss.iol.io/iol/news/south-africa', 'https://www.dailymaverick.co.za/dmrss/']),
+    '724': ('es', ['https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada', 'https://www.rtve.es/rss/temas_noticias.xml', 'https://e00-elmundo.uecdn.es/elmundo/rss/portada.xml']),
+    '840': ('en', ['https://feeds.npr.org/1001/rss.xml', 'https://www.cbsnews.com/latest/rss/main']),
+    '170': ('es', ['https://www.eltiempo.com/rss/colombia.xml', 'https://www.elespectador.com/arc/outboundfeeds/rss/?outputType=xml', 'https://www.semana.com/arc/outboundfeeds/rss/?outputType=xml']),
+    '604': ('es', ['https://rpp.pe/rss', 'https://elcomercio.pe/arc/outboundfeeds/rss/?outputType=xml', 'https://andina.pe/agencia/rss']),
+    '858': ('es', ['https://www.montevideo.com.uy/anxml.aspx?58', 'https://ladiaria.com.uy/feeds/articulos/', 'https://www.elobservador.com.uy/rss/pages/home.xml']),
 }
 
 # notas de relleno que no queremos como noticia destacada
