@@ -20,7 +20,7 @@ button,input,select{font:inherit;color:inherit;background:var(--panel);border:1p
 <style>header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px}header b{letter-spacing:.25em}.search{padding:0 14px}.search input{width:100%}#stage{flex:1;min-height:0;position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#msg{position:absolute;bottom:6px;width:100%;text-align:center;color:var(--mute);font-size:14px;pointer-events:none;padding:0 14px}</style>
 <header><span style="display:flex;align-items:center;gap:8px"><img src="logo.png" alt="" width="34" height="34"><b>TERRAQIA</b></span><select id="lang" aria-label="Language"></select></header>
 <div class="search"><input id="q" list="list" autocomplete="off"><datalist id="list"></datalist></div>
-<main id="stage"><canvas id="c"></canvas><canvas id="o" style="pointer-events:none"></canvas><div id="msg"></div></main>
+<main id="stage"><canvas id="c"></canvas><canvas id="o" style="pointer-events:none"></canvas><canvas id="k" style="pointer-events:none"></canvas><button id="eq" aria-pressed="false" style="position:absolute;top:8px;inset-inline-end:14px;z-index:1;font-size:14px"></button><div id="msg"></div></main>
 <style>#sheet{background:var(--panel);border-radius:20px 20px 0 0;padding:14px 16px;max-height:48%;overflow:auto}#sheet[hidden]{display:none}.top{display:flex;justify-content:space-between;align-items:center;gap:8px}h1{font-size:24px}nav{display:flex;gap:6px;margin:10px 0}nav button{flex:1;background:none}nav button[aria-selected=true]{background:var(--acc);color:#04111f;border-color:var(--acc);font-weight:600}.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.row span:last-child{color:var(--mute);text-align:end}.news{padding:8px 0;border-bottom:1px solid var(--line)}.news small{color:var(--mute)}.news a{margin-top:2px;font-size:13px}.note{color:var(--mute);font-size:13px;margin-top:10px}a{color:var(--acc);display:inline-block;margin-top:12px}</style>
 <section id="sheet" hidden>
 <div class="top"><h1 id="name"></h1><button id="close" aria-label="Close">✕</button></div>
@@ -29,7 +29,6 @@ button,input,select{font:inherit;color:inherit;background:var(--panel);border:1p
 </section>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
-<script src="earth.js"></script>
 <script>
 const L={
 es:['Español','Buscar un país','Tocá un país','Salud','Noticias','Datos','VIH','Tuberculosis','Malaria','Sarampión','Pendiente','Todavía no hay datos conectados. No mostramos cifras inventadas.','Ver datos de la OMS','Ver noticias actuales','Superficie aproximada','Código de país','Cargando el mapa…','No se pudo cargar el mapa. Revisá tu conexión.','Información disponible en español.','Selección del 28/12/2026. No se actualiza sola.','Todavía no cargamos este país.'],
@@ -77,7 +76,7 @@ function setLang(l){
   lang=l;try{localStorage.setItem('atlasLang',l)}catch(e){}
   document.documentElement.lang=l;document.documentElement.dir=l==='ar'?'rtl':'ltr';
   names=new Intl.DisplayNames([l],{type:'region'});
-  $('q').placeholder=t(1);$('q').value='';
+  $('q').placeholder=t(1);$('q').value='';eqLabel();
   $('msg').textContent=state==='load'?t(16):state==='error'?t(17):t(2);
   document.querySelectorAll('nav button').forEach((b,i)=>b.textContent=t(3+i));
   $('list').replaceChildren(...countries.map(nameOf).sort((a,b)=>a.localeCompare(b,l)).map(n=>new Option(n)));
@@ -86,16 +85,74 @@ function setLang(l){
 function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
 function row(a,b){const r=el('div','','row');r.append(el('span',a),el('span',b));return r}
 function link(text,url){const a=el('a',text+' ↗');a.href=url;a.target='_blank';a.rel='noopener';return a}
+// Texto por idioma: [español, inglés, portugués]; el resto usa inglés
+const tx=(a)=>a[{es:0,pt:2}[lang]??1];
+const IND={
+ 'SP.DYN.LE00.IN':['Esperanza de vida (años)','Life expectancy (years)','Expectativa de vida (anos)'],
+ 'SH.DYN.MORT':['Mortalidad menores de 5 años (por 1.000)','Under-5 mortality (per 1,000)','Mortalidade até 5 anos (por 1.000)'],
+ 'SH.IMM.MEAS':['Vacunación contra sarampión (% niños)','Measles immunization (% children)','Vacinação contra sarampo (% crianças)'],
+ 'SH.DYN.AIDS.ZS':['VIH (% de 15 a 49 años)','HIV (% ages 15–49)','HIV (% de 15 a 49 anos)'],
+ 'SH.TBS.INCD':['Tuberculosis (casos por 100.000)','Tuberculosis (per 100,000)','Tuberculose (por 100.000)'],
+ 'SH.MLR.INCD.P3':['Malaria (casos por 1.000 en riesgo)','Malaria (per 1,000 at risk)','Malária (por 1.000 em risco)'],
+ 'SP.POP.TOTL':['Población','Population','População'],
+ 'NY.GDP.PCAP.CD':['PBI por habitante (US$)','GDP per capita (US$)','PIB per capita (US$)'],
+ 'FP.CPI.TOTL.ZG':['Inflación anual (%)','Annual inflation (%)','Inflação anual (%)'],
+ 'SL.UEM.TOTL.ZS':['Desempleo (%)','Unemployment (%)','Desemprego (%)'],
+ 'SE.ADT.LITR.ZS':['Alfabetización adulta (%)','Adult literacy (%)','Alfabetização adulta (%)'],
+ 'AG.LND.FRST.ZS':['Superficie de bosques (%)','Forest area (%)','Área de florestas (%)']};
+const cache={};
+function wb(code,id){
+  const k=code+id;
+  return cache[k]||(cache[k]=fetch(`https://api.worldbank.org/v2/country/${code}/indicator/${id}?format=json&mrnev=1`)
+    .then(r=>{if(!r.ok)throw r.status;return r.json()}).then(j=>j[1]?.[0]||null).catch(e=>{delete cache[k];throw e}));
+}
+function indicators(b,code,ids){
+  for(const id of ids){
+    const r=row(tx(IND[id]),'…');b.append(r);
+    wb(code,id).then(d=>{r.lastChild.textContent=d&&d.value!=null?new Intl.NumberFormat(lang,{maximumFractionDigits:1}).format(d.value)+' ('+d.date+')':tx(['Sin dato','No data','Sem dado'])})
+      .catch(()=>{r.lastChild.textContent=tx(['No se pudo cargar','Could not load','Não carregou'])});
+  }
+  const src=el('p',tx(['Fuente: ','Source: ','Fonte: ']),'note');src.append(link('World Bank Open Data','https://data.worldbank.org/country/'+code));b.append(src);
+}
+let quakes=[],showQ=false;
+const marks=$('k'),kx=marks.getContext('2d');
+function eqLabel(){$('eq').textContent=(showQ?'● ':'○ ')+tx(['Sismos 24 h','Quakes 24 h','Sismos 24 h']);$('eq').setAttribute('aria-pressed',showQ)}
+function paintMarks(){
+  if(!W)return;const k=marks.width/W;kx.setTransform(k,0,0,k,0,0);kx.clearRect(0,0,W,H);
+  if(!showQ)return;const p=proj(),mid=[-rot[0],-rot[1]];
+  for(const q of quakes){if(d3.geoDistance(q.pos,mid)>1.55)continue;const[x,y]=p(q.pos);
+    kx.beginPath();kx.arc(x,y,Math.max(4,(q.mag-3)*3),0,7);kx.fillStyle='rgba(255,110,70,.75)';kx.fill();kx.strokeStyle='#fff';kx.stroke()}
+}
+function quakeAt(pt){
+  if(!showQ)return;const p=proj(),mid=[-rot[0],-rot[1]];
+  return quakes.filter(q=>d3.geoDistance(q.pos,mid)<=1.55).map(q=>{const[x,y]=p(q.pos);return[Math.hypot(x-pt[0],y-pt[1]),q]}).filter(a=>a[0]<18).sort((a,b)=>a[0]-b[0])[0]?.[1];
+}
+function quakeSheet(q){
+  sel=null;spin=false;paintSel();
+  $('sheet').hidden=false;document.querySelector('#sheet nav').style.display='none';$('msg').textContent='';
+  $('name').textContent='M '+q.mag.toFixed(1);
+  const place=el('p',q.place);place.lang='en';place.dir='ltr';
+  $('body').replaceChildren(place,el('p',new Date(q.time).toLocaleString(lang),'note'),link('USGS',q.url));size();
+}
+$('eq').onclick=async()=>{
+  showQ=!showQ;eqLabel();draw();
+  if(!showQ){if(!sel)panel();return}
+  try{
+    const r=await fetch('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson',{cache:'no-cache'});if(!r.ok)throw r.status;
+    const j=await r.json();
+    quakes=j.features.map(f=>({pos:f.geometry.coordinates.slice(0,2),mag:f.properties.mag,place:f.properties.place,time:f.properties.time,url:f.properties.url}));
+  }catch(e){showQ=false;eqLabel();$('msg').textContent=tx(['No se pudieron cargar los sismos','Could not load earthquakes','Não foi possível carregar os sismos'])}
+  draw();
+};
 function panel(){
+  document.querySelector('#sheet nav').style.display='';
   if(!sel){$('sheet').hidden=true;return}
   $('sheet').hidden=false;$('msg').textContent='';
   const n=nameOf(sel),code=ISO[sel.id],b=$('body');$('name').textContent=n;
   document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x.dataset.t===tab));
   b.replaceChildren();
   if(tab==='health'){
-    [6,7,8,9].forEach(i=>b.append(row(t(i),t(10))));
-    b.append(el('p',t(11),'note'));
-    if(code)b.append(link(t(12),'https://data.who.int/countries/'+sel.id));
+    if(code)indicators(b,code,['SP.DYN.LE00.IN','SH.DYN.MORT','SH.IMM.MEAS','SH.DYN.AIDS.ZS','SH.TBS.INCD','SH.MLR.INCD.P3']);
   }else if(tab==='news'){
     const auto=AUTO[sel.id],list=auto?auto.items:N[sel.id];
     if(!list){b.append(el('p',t(20),'note'));return}
@@ -104,6 +161,7 @@ function panel(){
   }else{
     const km=Math.round(d3.geoArea(sel)*6371*6371),f=F[sel.id];
     const c=INFO[sel.id],l=LB[lang];
+    if(code)indicators(b,code,['SP.POP.TOTL','NY.GDP.PCAP.CD','FP.CPI.TOTL.ZG','SL.UEM.TOTL.ZS','SE.ADT.LITR.ZS','AG.LND.FRST.ZS']);
     if(c&&!f){
       b.append(row(l[0],(c.capital||[]).join(', ')||'—'),
         row(l[1],Object.entries(c.languages||{}).map(([k,v])=>dn('language',k,v)).join(', ')||'—'),
@@ -191,7 +249,7 @@ function render(){
   gl.uniform1f(U.lon0,-rot[0]*Math.PI/180);gl.uniform1f(U.lat0,-rot[1]*Math.PI/180);gl.uniform1f(U.drift,drift);
   gl.drawArrays(gl.TRIANGLES,0,3);
 }
-function size(){const r=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;canvas.width=W*d;canvas.height=H*d;over.width=W*d;over.height=H*d;dirty=true}
+function size(){const r=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;canvas.width=W*d;canvas.height=H*d;over.width=W*d;over.height=H*d;marks.width=W*d;marks.height=H*d;dirty=true}
 const proj=()=>d3.geoOrthographic().translate([W/2,H/2]).scale(radius()).rotate(rot).clipAngle(90);
 function select(f,move){
   sel=f;spin=false;
@@ -210,7 +268,7 @@ canvas.onpointermove=e=>{
 };
 canvas.onpointerup=e=>{
   pts.delete(e.pointerId);pinch=0;
-  if(moved<8&&!pts.size){const q=xy(e);if(Math.hypot(q[0]-W/2,q[1]-H/2)<=radius()){const c=proj().invert(q),f=countries.find(f=>d3.geoContains(f,c));if(f)select(f)}}
+  if(moved<8&&!pts.size){const q=xy(e),eq=quakeAt(q);if(eq)return quakeSheet(eq);if(Math.hypot(q[0]-W/2,q[1]-H/2)<=radius()){const c=proj().invert(q),f=countries.find(f=>d3.geoContains(f,c));if(f)select(f)}}
 };
 canvas.onpointercancel=e=>{pts.delete(e.pointerId);pinch=0};
 canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.8,Math.min(4,zoom*(e.deltaY<0?1.1:.9)));draw()};
@@ -224,10 +282,9 @@ new ResizeObserver(size).observe($('stage'));
 let last=0;(function tick(now=0){
   if(spin&&now-last>30){rot[0]+=Math.min(now-last,100)*.006;drift+=.0006;last=now;dirty=true}
   if(zoom>=1.4)spin=false;
-  if(dirty){dirty=false;render();sharpen()}requestAnimationFrame(tick)})();
-const fotos=['earth.jpg','Earth.jpg',window.EARTH].filter(Boolean);
-photo.onerror=()=>{if(fotos.length)photo.src=fotos.shift()};
-photo.src=fotos.shift();
+  if(dirty){dirty=false;render();sharpen();paintMarks()}requestAnimationFrame(tick)})();
+photo.onerror=()=>{const sc=document.createElement('script');sc.src='earth.js';sc.onload=()=>{photo.onerror=null;photo.src=window.EARTH};document.head.append(sc)};
+photo.src='Earth.jpg';
 (async()=>{
   const u='https://cdn.jsdelivr.net/npm/world-countries@5.1.0/countries.json';
   try{let m;try{m=await import(u+'/+esm')}catch(e){m=await import(u,{with:{type:'json'}})}addInfo(m.default);panel()}catch(e){console.warn(e)}
