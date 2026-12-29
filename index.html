@@ -17,7 +17,7 @@ button,input,select{font:inherit;color:inherit;background:var(--panel);border:1p
 <style>header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px}header b{letter-spacing:.25em}.search{padding:0 14px}.search input{width:100%}#stage{flex:1;min-height:0;position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#msg{position:absolute;bottom:6px;width:100%;text-align:center;color:var(--mute);font-size:14px;pointer-events:none;padding:0 14px}</style>
 <header><b>ATLAS</b><select id="lang" aria-label="Language"></select></header>
 <div class="search"><input id="q" list="list" autocomplete="off"><datalist id="list"></datalist></div>
-<main id="stage"><canvas id="c"></canvas><div id="msg"></div></main>
+<main id="stage"><canvas id="c"></canvas><canvas id="o" style="pointer-events:none"></canvas><div id="msg"></div></main>
 <style>#sheet{background:var(--panel);border-radius:20px 20px 0 0;padding:14px 16px;max-height:48%;overflow:auto}#sheet[hidden]{display:none}.top{display:flex;justify-content:space-between;align-items:center;gap:8px}h1{font-size:24px}nav{display:flex;gap:6px;margin:10px 0}nav button{flex:1;background:none}nav button[aria-selected=true]{background:var(--acc);color:#04111f;border-color:var(--acc);font-weight:600}.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.row span:last-child{color:var(--mute);text-align:end}.news{padding:8px 0;border-bottom:1px solid var(--line)}.news small{color:var(--mute)}.news a{margin-top:2px;font-size:13px}.note{color:var(--mute);font-size:13px;margin-top:10px}a{color:var(--acc);display:inline-block;margin-top:12px}</style>
 <section id="sheet" hidden>
 <div class="top"><h1 id="name"></h1><button id="close" aria-label="Close">✕</button></div>
@@ -171,13 +171,20 @@ function paintBase(){
 function paintSel(){const[cv,x,path]=flat(2048);if(sel){x.beginPath();path(sel);x.fillStyle='#ffc857';x.fill()}upload(1,cv)}
 const radius=()=>Math.max(10,Math.min(W,H)/2-14)*zoom;
 function draw(){dirty=true}
+const over=$('o'),ox=over.getContext('2d');let sharpT;
+function sharpen(){
+  clearTimeout(sharpT);ox.clearRect(0,0,over.width,over.height);
+  if(zoom<1.4||spin)return;
+  sharpT=setTimeout(()=>{const k=over.width/W;ox.setTransform(k,0,0,k,0,0);const path=d3.geoPath(proj().clipExtent([[0,0],[W,H]]),ox);
+    ox.lineWidth=1;ox.strokeStyle='rgba(255,255,255,.9)';ox.beginPath();for(const f of countries)path(f);ox.stroke();ox.setTransform(1,0,0,1,0,0)},180);
+}
 function render(){
   if(!gl||!W)return;const k=canvas.width/W;
   gl.viewport(0,0,canvas.width,canvas.height);gl.uniform2f(U.res,canvas.width,canvas.height);gl.uniform1f(U.R,radius()*k);
   gl.uniform1f(U.lon0,-rot[0]*Math.PI/180);gl.uniform1f(U.lat0,-rot[1]*Math.PI/180);gl.uniform1f(U.drift,drift);
   gl.drawArrays(gl.TRIANGLES,0,3);
 }
-function size(){const r=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;canvas.width=W*d;canvas.height=H*d;dirty=true}
+function size(){const r=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;canvas.width=W*d;canvas.height=H*d;over.width=W*d;over.height=H*d;dirty=true}
 const proj=()=>d3.geoOrthographic().translate([W/2,H/2]).scale(radius()).rotate(rot).clipAngle(90);
 function select(f,move){
   sel=f;spin=false;
@@ -190,7 +197,7 @@ const xy=e=>{const r=canvas.getBoundingClientRect();return[e.clientX-r.left,e.cl
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pts.set(e.pointerId,xy(e));if(pts.size===1){start=xy(e);moved=0}else moved=99;spin=false;pinch=0};
 canvas.onpointermove=e=>{
   const p=pts.get(e.pointerId);if(!p)return;const q=xy(e);pts.set(e.pointerId,q);
-  if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)zoom=Math.max(.8,Math.min(6,zoom*d/pinch));pinch=d}
+  if(pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)zoom=Math.max(.8,Math.min(4,zoom*d/pinch));pinch=d}
   else{moved=Math.max(moved,Math.hypot(q[0]-start[0],q[1]-start[1]));const k=60/radius();rot=[rot[0]+(q[0]-p[0])*k,Math.max(-85,Math.min(85,rot[1]-(q[1]-p[1])*k)),0]}
   draw();
 };
@@ -199,7 +206,7 @@ canvas.onpointerup=e=>{
   if(moved<8&&!pts.size){const q=xy(e);if(Math.hypot(q[0]-W/2,q[1]-H/2)<=radius()){const c=proj().invert(q),f=countries.find(f=>d3.geoContains(f,c));if(f)select(f)}}
 };
 canvas.onpointercancel=e=>{pts.delete(e.pointerId);pinch=0};
-canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.8,Math.min(6,zoom*(e.deltaY<0?1.1:.9)));draw()};
+canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.8,Math.min(4,zoom*(e.deltaY<0?1.1:.9)));draw()};
 $('q').onchange=e=>{const f=countries.find(f=>nameOf(f).toLocaleLowerCase(lang)===e.target.value.trim().toLocaleLowerCase(lang));if(f){e.target.blur();select(f,true)}};
 $('close').onclick=()=>select(null);
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;panel()});
@@ -209,8 +216,10 @@ setLang(lang);
 new ResizeObserver(size).observe($('stage'));
 let last=0;(function tick(now=0){
   if(spin&&now-last>30){rot[0]+=Math.min(now-last,100)*.006;drift+=.0006;last=now;dirty=true}
-  if(dirty){dirty=false;render()}requestAnimationFrame(tick)})();
-if(window.EARTH)photo.src=window.EARTH;
+  if(zoom>=1.4)spin=false;
+  if(dirty){dirty=false;render();sharpen()}requestAnimationFrame(tick)})();
+photo.onerror=()=>{photo.onerror=null;if(window.EARTH)photo.src=window.EARTH};
+photo.src='earth.jpg';
 (async()=>{
   const u='https://cdn.jsdelivr.net/npm/world-countries@5.1.0/countries.json';
   try{let m;try{m=await import(u+'/+esm')}catch(e){m=await import(u,{with:{type:'json'}})}addInfo(m.default);panel()}catch(e){console.warn(e)}
