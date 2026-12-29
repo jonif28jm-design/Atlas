@@ -3,8 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Atlas</title>
-<meta name="claude:search" content="Atlas is a prototype world explorer with a spinning globe. Tap or search a country to open Health, News and Data tabs, and choose the interface language. Dark, space-like design; health figures are still pending.">
+<title>TERRAQIA</title>
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="TERRAQIA">
+<meta name="claude:search" content="TERRAQIA is a prototype world explorer with a spinning globe. Tap or search a country to open Health, News and Data tabs, and choose the interface language. Dark, space-like design; health figures are still pending.">
 <style>
 :root{--bg:#050d18;--panel:#101d30;--line:#24374f;--text:#eaf4ff;--mute:#8fa9c4;--acc:#4cc3ff;color-scheme:dark}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -15,7 +18,7 @@ button,input,select{font:inherit;color:inherit;background:var(--panel);border:1p
 </head>
 <body>
 <style>header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px}header b{letter-spacing:.25em}.search{padding:0 14px}.search input{width:100%}#stage{flex:1;min-height:0;position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#msg{position:absolute;bottom:6px;width:100%;text-align:center;color:var(--mute);font-size:14px;pointer-events:none;padding:0 14px}</style>
-<header><b>ATLAS</b><select id="lang" aria-label="Language"></select></header>
+<header><span style="display:flex;align-items:center;gap:8px"><img src="logo.png" alt="" width="34" height="34"><b>TERRAQIA</b></span><select id="lang" aria-label="Language"></select></header>
 <div class="search"><input id="q" list="list" autocomplete="off"><datalist id="list"></datalist></div>
 <main id="stage"><canvas id="c"></canvas><canvas id="o" style="pointer-events:none"></canvas><div id="msg"></div></main>
 <style>#sheet{background:var(--panel);border-radius:20px 20px 0 0;padding:14px 16px;max-height:48%;overflow:auto}#sheet[hidden]{display:none}.top{display:flex;justify-content:space-between;align-items:center;gap:8px}h1{font-size:24px}nav{display:flex;gap:6px;margin:10px 0}nav button{flex:1;background:none}nav button[aria-selected=true]{background:var(--acc);color:#04111f;border-color:var(--acc);font-weight:600}.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.row span:last-child{color:var(--mute);text-align:end}.news{padding:8px 0;border-bottom:1px solid var(--line)}.news small{color:var(--mute)}.news a{margin-top:2px;font-size:13px}.note{color:var(--mute);font-size:13px;margin-top:10px}a{color:var(--acc);display:inline-block;margin-top:12px}</style>
@@ -57,6 +60,10 @@ const N={
 '484':[['27/12','El frente frío 15 trae lluvias y heladas','https://www.infobae.com/mexico/'],['27/12','México sube al séptimo lugar entre los exportadores mundiales','https://www.infobae.com/mexico/2026/12/27/mexico-septimo-exportador-mundial-la-tecnologia-impulsa-su-salto-en-2026/'],['17/12','El banco central mantuvo su tasa en 6,25%','https://www.solmexiconews.com/mexico-this-week-december-13-19-2026/']],
 '710':[['12/12','Sigue activa la comisión de juicio político por el caso Phala Phala','https://thesouthafricabrief.substack.com/p/the-week-that-was-7-11-december-2026'],['23/12','Una comisión parlamentaria propone revisar la ley policial','https://crispng.com/south-africa-evening-wrap-december-23-2026/'],['12/2026','Préstamo de 1.000 millones de dólares para mejorar trenes','https://za24.news/']]};
 const LB={"es": ["Capital", "Idiomas", "Moneda", "Países limítrofes", "Ninguno", "Fuente"], "en": ["Capital", "Languages", "Currency", "Bordering countries", "None", "Source"], "pt": ["Capital", "Idiomas", "Moeda", "Países vizinhos", "Nenhum", "Fonte"], "fr": ["Capitale", "Langues", "Monnaie", "Pays frontaliers", "Aucun", "Source"], "de": ["Hauptstadt", "Sprachen", "Währung", "Nachbarländer", "Keine", "Quelle"], "it": ["Capitale", "Lingue", "Valuta", "Paesi confinanti", "Nessuno", "Fonte"], "ru": ["Столица", "Языки", "Валюта", "Соседние страны", "Нет", "Источник"], "zh": ["首都", "语言", "货币", "接壤国家", "无", "来源"], "ja": ["首都", "言語", "通貨", "隣接国", "なし", "出典"], "ar": ["العاصمة", "اللغات", "العملة", "الدول المجاورة", "لا يوجد", "المصدر"], "hi": ["राजधानी", "भाषाएँ", "मुद्रा", "पड़ोसी देश", "कोई नहीं", "स्रोत"]};
+// Titulares automáticos (news.json lo genera news.py)
+let AUTO={};
+const AUTO_NOTE={es:'Titulares automáticos, en el idioma original de cada medio.',en:'Automatic headlines, in each outlet’s original language.',pt:'Manchetes automáticas, no idioma original de cada veículo.',fr:'Titres automatiques, dans la langue d’origine de chaque média.',de:'Automatische Schlagzeilen in der Originalsprache des Mediums.',it:'Titoli automatici, nella lingua originale di ogni testata.'};
+fetch('news.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{}).then(j=>{AUTO=j;if(sel)render()}).catch(()=>{});
 let INFO={},BY3={};
 function addInfo(list){for(const c of list){INFO[c.ccn3]=c;BY3[c.cca3]=c}}
 function dn(type,code,fallback){try{const v=new Intl.DisplayNames([lang],{type}).of(code);return v&&v!==code?v:fallback}catch(e){return fallback}}
@@ -90,10 +97,10 @@ function panel(){
     b.append(el('p',t(11),'note'));
     if(code)b.append(link(t(12),'https://data.who.int/countries/'+sel.id));
   }else if(tab==='news'){
-    const list=N[sel.id];
+    const auto=AUTO[sel.id],list=auto?auto.items:N[sel.id];
     if(!list){b.append(el('p',t(20),'note'));return}
-    for(const[d,title,url]of list){const c=el('div','','news');c.lang='es';c.dir='ltr';c.append(el('small',d),el('p',title),link(new URL(url).hostname.replace('www.',''),url));b.append(c)}
-    b.append(el('p',t(19)+' '+t(18),'note'));
+    for(const[d,title,url]of list){const c=el('div','','news');c.lang=auto?auto.lang:'es';c.dir='ltr';c.append(el('small',d),el('p',title),link(new URL(url).hostname.replace('www.',''),url));b.append(c)}
+    b.append(el('p',auto?(AUTO_NOTE[lang]||AUTO_NOTE.en):t(19)+' '+t(18),'note'));
   }else{
     const km=Math.round(d3.geoArea(sel)*6371*6371),f=F[sel.id];
     const c=INFO[sel.id],l=LB[lang];

@@ -1,0 +1,64 @@
+# Lee los RSS de cada país y guarda los titulares en news.json
+import json, html, urllib.request, datetime as dt
+import xml.etree.ElementTree as ET
+from email.utils import parsedate_to_datetime
+
+# código de país: (idioma, fuentes en orden de preferencia)
+FEEDS = {
+    '032': ('es', ['https://tn.com.ar/rss.xml', 'https://www.lanacion.com.ar/arc/outboundfeeds/rss/?outputType=xml']),
+    '076': ('pt', ['https://g1.globo.com/rss/g1/']),
+    '484': ('es', ['https://www.reforma.com/rss/portada.xml', 'https://www.jornada.com.mx/rss/edicion.xml']),
+    '152': ('es', ['https://www.lanacion.cl/feed/', 'https://www.theclinic.cl/feed/', 'https://www.ciperchile.cl/feed/']),
+    '710': ('en', ['https://mg.co.za/feed/', 'http://rss.iol.io/iol/news/south-africa', 'https://www.dailymaverick.co.za/dmrss/']),
+}
+
+def parse(data):
+    items = []
+    for node in ET.fromstring(data).iter():
+        if node.tag.split('}')[-1] not in ('item', 'entry'):
+            continue
+        f = {}
+        for child in node:
+            tag = child.tag.split('}')[-1]
+            f.setdefault(tag, (child.text or child.get('href') or '').strip())
+        title, url = html.unescape(f.get('title', '')), f.get('link', '')
+        if not title or not url.startswith(('https://', 'http://')):
+            continue
+        raw = f.get('pubDate') or f.get('published') or f.get('updated') or ''
+        try:
+            d = parsedate_to_datetime(raw)
+        except (ValueError, TypeError):
+            try:
+                d = dt.datetime.fromisoformat(raw.replace('Z', '+00:00'))
+            except ValueError:
+                d = None
+        items.append([d.strftime('%d/%m') if d else '', title, url])
+    return items[:5]
+
+def main():
+    try:
+        with open('news.json', encoding='utf-8') as f:
+            out = json.load(f)
+    except (OSError, ValueError):
+        out = {}
+    ok = 0
+    for code, (lang, urls) in FEEDS.items():
+        for url in urls:
+            try:
+                req = urllib.request.Request(url, headers={'User-Agent': 'TERRAQIA news reader'})
+                items = parse(urllib.request.urlopen(req, timeout=30).read())
+                if not items:
+                    raise ValueError('sin titulares')
+                out[code] = {'lang': lang, 'items': items}
+                ok += 1
+                print('OK', code, url)
+                break
+            except Exception as e:
+                print('FALLO', code, url, e)
+    if not ok:
+        raise SystemExit('No se pudo leer ninguna fuente')
+    with open('news.json', 'w', encoding='utf-8') as f:
+        json.dump(out, f, ensure_ascii=False, indent=1)
+
+if __name__ == '__main__':
+    main()
