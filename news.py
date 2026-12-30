@@ -14,6 +14,16 @@ FEEDS = {
     '840': ('en', ['https://feeds.npr.org/1001/rss.xml', 'https://www.cbsnews.com/latest/rss/main']),
     '170': ('es', ['https://www.eltiempo.com/rss/colombia.xml', 'https://www.elespectador.com/arc/outboundfeeds/rss/?outputType=xml', 'https://www.semana.com/arc/outboundfeeds/rss/?outputType=xml']),
     '604': ('es', ['https://rpp.pe/rss', 'https://elcomercio.pe/arc/outboundfeeds/rss/?outputType=xml', 'https://andina.pe/agencia/rss']),
+    '826': ('en', ['https://feeds.bbci.co.uk/news/uk/rss.xml', 'https://www.theguardian.com/uk/rss']),
+    '250': ('fr', ['https://www.lemonde.fr/rss/une.xml', 'https://www.france24.com/fr/france/rss']),
+    '276': ('de', ['https://www.tagesschau.de/index~rss2.xml', 'https://rss.dw.com/rdf/rss-de-all']),
+    '380': ('it', ['https://www.ansa.it/sito/ansait_rss.xml']),
+    '392': ('ja', ['https://www3.nhk.or.jp/rss/news/cat0.xml']),
+    '124': ('en', ['https://www.cbc.ca/webfeed/rss/rss-topstories', 'https://globalnews.ca/feed/']),
+    '600': ('es', ['https://www.abc.com.py/arc/outboundfeeds/rss/?outputType=xml', 'https://www.ultimahora.com/rss']),
+    '068': ('es', ['https://la-razon.com/feed/', 'https://www.opinion.com.bo/rss/']),
+    '218': ('es', ['https://www.eluniverso.com/arc/outboundfeeds/rss/?outputType=xml', 'https://www.primicias.ec/feed/']),
+    '862': ('es', ['https://efectococuyo.com/feed/', 'https://talcualdigital.com/feed/']),
     '858': ('es', ['https://www.montevideo.com.uy/anxml.aspx?58', 'https://ladiaria.com.uy/feeds/articulos/', 'https://www.elobservador.com.uy/rss/pages/home.xml']),
 }
 
@@ -34,7 +44,7 @@ def parse(data):
             continue
         if any(p in (title + ' ' + url).lower() for p in RELLENO):
             continue
-        raw = f.get('pubDate') or f.get('published') or f.get('updated') or ''
+        raw = f.get('pubDate') or f.get('published') or f.get('updated') or f.get('date') or ''
         try:
             d = parsedate_to_datetime(raw)
         except (ValueError, TypeError):

@@ -20,6 +20,13 @@ button,input,select{font:inherit;color:inherit;background:var(--panel);border:1p
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 <style>#sheet nav{gap:4px}#sheet nav button{font-size:13px;padding:9px 2px;min-width:0}</style>
+<style>
+#stage{background-image:radial-gradient(1px 1px at 20% 30%,#fff9,transparent),radial-gradient(1px 1px at 70% 15%,#fff7,transparent),radial-gradient(1.5px 1.5px at 85% 60%,#bfe3ff99,transparent),radial-gradient(1px 1px at 35% 80%,#fff6,transparent),radial-gradient(1px 1px at 55% 50%,#fff5,transparent),radial-gradient(1px 1px at 10% 65%,#fff8,transparent);background-size:230px 230px}
+.search input,#favs button,#study,#eq{border-radius:999px}
+.search input{padding-inline:18px;box-shadow:0 0 18px #4cc3ff22}
+#sheet{border-top:1px solid #4cc3ff55;box-shadow:0 -8px 30px #0008}
+#sheet.min nav,#sheet.min #body{display:none!important}
+</style>
 </head>
 <body>
 <style>header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px}header b{letter-spacing:.25em}.search{padding:0 14px}.search input{width:100%}#stage{flex:1;min-height:0;position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#msg{position:absolute;bottom:6px;width:100%;text-align:center;color:var(--mute);font-size:14px;pointer-events:none;padding:0 14px}</style>
@@ -29,6 +36,7 @@ button,input,select{font:inherit;color:inherit;background:var(--panel);border:1p
 <main id="stage"><canvas id="c"></canvas><canvas id="o" style="pointer-events:none"></canvas><canvas id="k" style="pointer-events:none"></canvas><button id="study" style="position:absolute;top:8px;inset-inline-start:14px;z-index:1;font-size:14px"></button><button id="eq" aria-pressed="false" style="position:absolute;top:8px;inset-inline-end:14px;z-index:1;font-size:14px"></button><div id="msg"></div></main>
 <style>#sheet{background:var(--panel);border-radius:20px 20px 0 0;padding:14px 16px;max-height:48%;overflow:auto}#sheet[hidden]{display:none}.top{display:flex;justify-content:space-between;align-items:center;gap:8px}h1{font-size:24px}nav{display:flex;gap:6px;margin:10px 0}nav button{flex:1;background:none}nav button[aria-selected=true]{background:var(--acc);color:#04111f;border-color:var(--acc);font-weight:600}.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.row span:last-child{color:var(--mute);text-align:end}.news{padding:8px 0;border-bottom:1px solid var(--line)}.news small{color:var(--mute)}.news a{margin-top:2px;font-size:13px}.note{color:var(--mute);font-size:13px;margin-top:10px}a{color:var(--acc);display:inline-block;margin-top:12px}</style>
 <section id="sheet" hidden>
+<button id="grip" aria-label="Minimizar" style="display:block;margin:-8px auto 6px;width:60px;height:22px;padding:0;border:0;background:none;color:var(--mute)">▼</button>
 <div class="top"><h1 id="name"></h1><span style="display:flex;gap:6px"><button id="fav" aria-pressed="false"></button><button id="close" aria-label="Close">✕</button></span></div>
 <nav><button data-t="health"></button><button data-t="news"></button><button data-t="facts"></button><button data-t="history"></button><button data-t="places"></button></nav>
 <div id="body"></div>
@@ -212,6 +220,7 @@ function loadCaps(l){
 const capOf=id=>id===MLV?'Puerto Argentino':caps[lang]?.[id]||(INFO[id]?.capital||[]).join(', ');
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 async function question(){
+  openSheet();
   await loadCaps(lang);
   const pool=countries.filter(f=>{const c=INFO[f.id];return ISO[f.id]&&c&&c.independent&&c.capital?.[0]});
   if(pool.length<4){$('msg').textContent=tx(['Todavía cargando, probá en unos segundos','Still loading, try again shortly','Ainda carregando, tente em instantes']);return}
@@ -269,6 +278,30 @@ function compare(b,a){
     const src=el('p',tx(['Fuente: ','Source: ','Fonte: ']),'note');src.append(link('World Bank Open Data','https://data.worldbank.org'));out.append(src);
   };
 }
+const fcache={};
+const FACTS=[['P610','🏔️',['Punto más alto','Highest point','Ponto mais alto']],
+ ['P1589','🕳️',['Punto más bajo','Lowest point','Ponto mais baixo']],
+ ['P85','🎵',['Himno nacional','National anthem','Hino nacional']],
+ ['P1622','🚗',['Se maneja por la','Driving side','Dirige-se pela']],
+ ['P474','📞',['Prefijo telefónico','Calling code','Código telefônico']],
+ ['P78','🌐',['Dominio de internet','Internet domain','Domínio de internet']]];
+async function loadFacts(id,l){
+  if(!/^\d{3}$/.test(id))return{};
+  const q=`SELECT ?p ?vLabel WHERE{?c wdt:P299 "${id}". VALUES ?p{${FACTS.map(f=>'wdt:'+f[0]).join(' ')}} ?c ?p ?v. SERVICE wikibase:label{bd:serviceParam wikibase:language "${l},en".}}`;
+  const j=await getJSON('https://query.wikidata.org/sparql?format=json&query='+encodeURIComponent(q));
+  const m={};for(const r of j.results.bindings){const k=r.p.value.split('/').pop(),v=r.vLabel.value;if(!/^Q\d+$/.test(v))(m[k]=m[k]||new Set).add(v)}
+  return m;
+}
+function curiosities(b,id){
+  const box=el('div','');b.append(box);const k=id+lang;
+  (fcache[k]||(fcache[k]=loadFacts(id,lang))).then(m=>{
+    const rows=FACTS.filter(f=>m[f[0]]).map(f=>row(f[1]+' '+tx(f[2]),[...m[f[0]]].slice(0,3).join(', ')));
+    if(!rows.length)return;
+    const h=el('p',tx(['¿Sabías que…?','Did you know?','Você sabia?']));h.style.cssText='font-weight:700;margin-top:14px';
+    const src=el('p',tx(['Fuente: ','Source: ','Fonte: ']),'note');src.append(link('Wikidata','https://www.wikidata.org'));
+    box.append(h,...rows,src);
+  }).catch(e=>{console.warn(e);delete fcache[k]});
+}
 let quakes=[],showQ=false;
 const marks=$('k'),kx=marks.getContext('2d');
 function eqLabel(){$('eq').textContent=(showQ?'● ':'○ ')+tx(['Sismos 24 h','Quakes 24 h','Sismos 24 h']);$('eq').setAttribute('aria-pressed',showQ)}
@@ -287,6 +320,7 @@ function quakeAt(pt){
   return quakes.filter(q=>d3.geoDistance(q.pos,mid)<=1.55).map(q=>{const[x,y]=p(q.pos);return[Math.hypot(x-pt[0],y-pt[1]),q]}).filter(a=>a[0]<18).sort((a,b)=>a[0]-b[0])[0]?.[1];
 }
 function quakeSheet(q){
+  openSheet();
   sel=null;spin=false;paintSel();
   $('sheet').hidden=false;document.querySelector('#sheet nav').style.display='none';$('msg').textContent='';
   $('fav').hidden=true;$('name').textContent='M '+q.mag.toFixed(1);
@@ -338,6 +372,7 @@ function panel(){
     places(b,sel.id);
   }else if(tab==='history'){
     history_(b,sel.id);
+    curiosities(b,sel.id);
   }else if(tab==='news'){
     const auto=AUTO[sel.id],list=auto?auto.items:N[sel.id];
     if(!list){b.append(el('p',t(20),'note'));return}
@@ -439,7 +474,9 @@ function render(){
 }
 function size(){const r=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;canvas.width=W*d;canvas.height=H*d;over.width=W*d;over.height=H*d;marks.width=W*d;marks.height=H*d;dirty=true}
 const proj=()=>d3.geoOrthographic().translate([W/2,H/2]).scale(radius()).rotate(rot).clipAngle(90);
+function openSheet(){$('sheet').classList.remove('min');$('grip').textContent='▼'}
 function select(f,move){
+  openSheet();
   sel=f;spin=false;
   if(f&&move){const c=d3.geoCentroid(f);rot=[-c[0],-c[1],0]}
   if(!f)$('msg').textContent=t(2);
@@ -465,6 +502,7 @@ $('q').onchange=e=>{const v=norm(e.target.value);if(!v)return;const f=countries.
 $('close').onclick=()=>{zoom=1;select(null)};
 $('study').onclick=()=>{score=0;asked=0;question()};
 $('fav').onclick=toggleFav;
+$('grip').onclick=()=>{const m=$('sheet').classList.toggle('min');$('grip').textContent=m?'▲':'▼';size()};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;panel()});
 for(const k in L)$('lang').add(new Option(L[k][0],k));
 $('lang').value=lang;$('lang').onchange=e=>setLang(e.target.value);
