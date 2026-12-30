@@ -77,7 +77,10 @@ let lang='es',tab='health',sel=null,countries=[],names,state='load',spin=!matchM
 try{lang=localStorage.getItem('atlasLang')||navigator.language.slice(0,2)}catch(e){}
 if(!L[lang])lang='en';
 const t=i=>L[lang][i];
-const nameOf=f=>{const c=ISO[f.id];try{return c?names.of(c):f.properties.name}catch(e){return f.properties.name}};
+// Islas Malvinas (código ISO 238): nombre, bandera y capital
+const MLV='238';
+const flagCode=id=>id===MLV?'ar':(ISO[id]||'').toLowerCase();
+const nameOf=f=>{if(f.id===MLV)return({es:'Islas Malvinas',pt:'Ilhas Malvinas',en:'Malvinas Islands'})[lang]||'Islas Malvinas';const c=ISO[f.id];try{return c?names.of(c):f.properties.name}catch(e){return f.properties.name}};
 function setLang(l){
   lang=l;try{localStorage.setItem('atlasLang',l)}catch(e){}
   document.documentElement.lang=l;document.documentElement.dir=l==='ar'?'rtl':'ltr';
@@ -206,7 +209,7 @@ function loadCaps(l){
     caps[l]=m;
   })().catch(e=>{console.warn(e);delete capsReq[l]}));
 }
-const capOf=id=>caps[lang]?.[id]||(INFO[id]?.capital||[]).join(', ');
+const capOf=id=>id===MLV?'Puerto Argentino':caps[lang]?.[id]||(INFO[id]?.capital||[]).join(', ');
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 async function question(){
   await loadCaps(lang);
@@ -325,9 +328,10 @@ function panel(){
   if(!sel){$('sheet').hidden=true;return}
   $('sheet').hidden=false;$('msg').textContent='';
   const n=nameOf(sel),code=ISO[sel.id],b=$('body');$('name').textContent=n;paintStar();
-  if(code){const fl=document.createElement('img');fl.src='https://flagcdn.com/w80/'+code.toLowerCase()+'.png';fl.alt='';fl.style.cssText='height:22px;width:auto;margin-inline-end:10px;border-radius:3px;border:1px solid var(--line);vertical-align:baseline';fl.onerror=()=>fl.remove();$('name').prepend(fl)}
+  if(code){const fl=document.createElement('img');fl.src='https://flagcdn.com/w80/'+flagCode(sel.id)+'.png';fl.alt='';fl.style.cssText='height:22px;width:auto;margin-inline-end:10px;border-radius:3px;border:1px solid var(--line);vertical-align:baseline';fl.onerror=()=>fl.remove();$('name').prepend(fl)}
   document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x.dataset.t===tab));
   b.replaceChildren();
+  if(sel.id===MLV)b.append(el('p',tx(['Administradas por el Reino Unido. Argentina reclama su soberanía y la ONU reconoce la disputa.','Administered by the United Kingdom. Argentina claims sovereignty and the UN recognizes the dispute.','Administradas pelo Reino Unido. A Argentina reivindica a soberania e a ONU reconhece a disputa.']),'note'));
   if(tab==='health'){
     if(code)indicators(b,code,['SP.DYN.LE00.IN','SH.DYN.MORT','SH.IMM.MEAS','SH.DYN.AIDS.ZS','SH.TBS.INCD','SH.MLR.INCD.P3']);
   }else if(tab==='places'){
@@ -457,7 +461,7 @@ canvas.onpointerup=e=>{
 canvas.onpointercancel=e=>{pts.delete(e.pointerId);pinch=0};
 canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.8,Math.min(4,zoom*(e.deltaY<0?1.1:.9)));draw()};
 const norm=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
-$('q').onchange=e=>{const v=norm(e.target.value);if(!v)return;const f=countries.find(f=>norm(nameOf(f))===v)||(v.length>2&&countries.find(f=>norm(nameOf(f)).startsWith(v)));if(f){e.target.blur();select(f,true)}else $('msg').textContent=tx(['No encontramos ese país','Country not found','País não encontrado'])};
+$('q').onchange=e=>{const v=norm(e.target.value);if(!v)return;const f=countries.find(f=>norm(nameOf(f))===v)||(v.length>2&&countries.find(f=>norm(nameOf(f)).includes(v)));if(f){e.target.blur();select(f,true)}else $('msg').textContent=tx(['No encontramos ese país','Country not found','País não encontrado'])};
 $('close').onclick=()=>{zoom=1;select(null)};
 $('study').onclick=()=>{score=0;asked=0;question()};
 $('fav').onclick=toggleFav;
