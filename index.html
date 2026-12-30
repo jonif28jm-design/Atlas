@@ -31,7 +31,9 @@ button,input,select{font:inherit;color:inherit;background:var(--panel);border:1p
 </head>
 <body>
 <style>header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px}header b{letter-spacing:.25em}.search{padding:0 14px}.search input{width:100%}#stage{flex:1;min-height:0;position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#msg{position:absolute;bottom:6px;width:100%;text-align:center;color:var(--mute);font-size:14px;pointer-events:none;padding:0 14px}</style>
-<header><span style="display:flex;align-items:center;gap:8px"><img src="logo.png" alt="" width="34" height="34" style="border-radius:8px"><b>TERRAQIA</b></span><select id="lang" aria-label="Language"></select></header>
+<header><span style="display:flex;align-items:center;gap:8px"><img src="logo.png" alt="" width="34" height="34" style="border-radius:8px"><b>TERRAQIA</b></span><span style="display:flex;gap:6px"><button id="cred">ⓘ</button><select id="lang" aria-label="Language"></select></span></header>
+<dialog id="credits"></dialog>
+<style>#credits{margin:auto;width:min(92vw,460px);max-height:80dvh;overflow:auto;padding:18px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px}#credits::backdrop{background:#000a}#credits h2{font-size:20px}#credits div{padding:8px 0;border-bottom:1px solid var(--line)}#credits a{color:var(--acc)}#credits small{display:block;color:var(--mute)}#credits>button{margin-top:14px;width:100%}</style>
 <div class="search"><input id="q" list="list" autocomplete="off"><datalist id="list"></datalist></div>
 <div id="favs" style="display:flex;gap:6px;overflow-x:auto;padding:8px 14px 0;flex-shrink:0"></div>
 <main id="stage"><canvas id="c"></canvas><canvas id="o" style="pointer-events:none"></canvas><canvas id="k" style="pointer-events:none"></canvas><button id="study" style="position:absolute;top:8px;inset-inline-start:14px;z-index:1;font-size:14px"></button><button id="eq" aria-pressed="false" style="position:absolute;top:8px;inset-inline-end:14px;z-index:1;font-size:14px"></button><div id="msg"></div></main>
@@ -99,6 +101,26 @@ function setLang(l){
   document.querySelectorAll('nav button').forEach((b,i)=>b.textContent=i<3?t(3+i):tx([['Historia','History','História'],['Lugares','Places','Lugares'],['Enciclopedia','Encyclopedia','Enciclopédia']][i-3]));
   $('list').replaceChildren(...countries.map(nameOf).sort((a,b)=>a.localeCompare(b,l)).map(n=>new Option(n)));
   panel();
+}
+// Pantalla de créditos y licencias
+const CREDITS=[
+ [['Mapa de fronteras','Country borders','Fronteiras'],'Natural Earth (world-atlas)','https://www.naturalearthdata.com/',['Dominio público','Public domain','Domínio público']],
+ [['Datos de países','Country data','Dados dos países'],'mledoze/countries','https://github.com/mledoze/countries',['ODbL']],
+ [['Indicadores','Indicators','Indicadores'],'World Bank Open Data','https://data.worldbank.org',['CC BY 4.0']],
+ [['Historia, gobierno y lugares','History, government and places','História, governo e lugares'],'Wikidata','https://www.wikidata.org',['CC0']],
+ [['Textos de historia y enciclopedia','History and encyclopedia texts','Textos de história e enciclopédia'],'Wikipedia','https://www.wikipedia.org',['CC BY-SA']],
+ [['Fotos','Photos','Fotos'],'Wikimedia Commons','https://commons.wikimedia.org',['Autor y licencia junto a cada foto','Author and license shown with each photo','Autor e licença junto de cada foto']],
+ [['Banderas','Flags','Bandeiras'],'Flagpedia / FlagCDN','https://flagpedia.net',['Dominio público','Public domain','Domínio público']],
+ [['Sismos','Earthquakes','Terremotos'],'USGS','https://earthquake.usgs.gov',['Servicio Geológico de EE. UU.','U.S. Geological Survey','Serviço Geológico dos EUA']],
+ [['Noticias','News','Notícias'],'',"",['Cada titular pertenece a su medio y enlaza a la nota original','Each headline belongs to its outlet and links to the original story','Cada manchete pertence ao seu veículo e leva à matéria original']],
+ [['Programas utilizados','Software used','Programas utilizados'],'D3 · TopoJSON','https://d3js.org',['Código abierto','Open source','Código aberto']]];
+function showCredits(){
+  const d=$('credits'),pick=a=>a.length>1?tx(a):a[0];
+  d.replaceChildren(el('h2',tx(['Fuentes y licencias','Sources and licenses','Fontes e licenças'])));
+  for(const[what,name,url,lic]of CREDITS){const r=el('div','');r.append(el('b',pick(what)),el('small',pick(lic)));if(url)r.append(link(name,url));d.append(r)}
+  const p=el('p','','');p.style.paddingTop='10px';p.append(link(tx(['Política de privacidad','Privacy policy','Política de privacidade']),'privacidad.html'));
+  const x=el('button',tx(['Cerrar','Close','Fechar']));x.onclick=()=>d.close();
+  d.append(p,x);d.showModal();d.scrollTop=0;
 }
 function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
 function row(a,b){const r=el('div','','row');r.append(el('span',a),el('span',b));return r}
@@ -563,6 +585,8 @@ $('q').onchange=e=>{const v=norm(e.target.value);if(!v)return;const f=countries.
 $('close').onclick=()=>{zoom=1;select(null)};
 $('study').onclick=()=>{score=0;asked=0;question()};
 $('fav').onclick=toggleFav;
+$('cred').onclick=showCredits;
+$('cred').setAttribute('aria-label','Créditos y licencias');
 $('grip').onclick=()=>{const m=$('sheet').classList.toggle('min');$('grip').textContent=m?'▲':'▼';size()};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;panel()});
 for(const k in L)$('lang').add(new Option(L[k][0],k));
