@@ -308,7 +308,10 @@ const ecache={};
 const CATS=[['🗺️',['Geografía','Geography','Geografia'],/geograf|geography/i],
  ['🌦️',['Clima','Climate','Clima'],/^clima|^climate/i],
  ['🎭',['Cultura','Culture','Cultura'],/cultura|culture/i],
- ['🏛️',['Gobierno y política','Government and politics','Governo e política'],/gobierno|pol[ií]tic|government|governo/i]];
+ ['🏛️',['Gobierno y política','Government and politics','Governo e política'],/gobierno|pol[ií]tic|government|governo/i],
+ ['🛐',['Religión','Religion','Religião'],/religi/i],
+ ['🌿',['Naturaleza y biodiversidad','Nature and biodiversity','Natureza e biodiversidade'],/flora|fauna|biodiversi|naturaleza|natureza|wildlife|^environment|medio ?ambiente|meio ambiente/i],
+ ['⚽',['Deportes','Sports','Esportes'],/deporte|^sport|esporte|desporto/i]];
 function sections(text){
   const out=[];let cur=null;
   for(const line of text.split('\n')){
