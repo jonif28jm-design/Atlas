@@ -250,6 +250,22 @@ function tinyAt(pt){
   const p=proj(),mid=[-rot[0],-rot[1]];
   return tiny.map(f=>{const c=d3.geoCentroid(f);if(d3.geoDistance(c,mid)>1.55)return[99,f];const[x,y]=p(c);return[Math.hypot(x-pt[0],y-pt[1]),f]}).filter(a=>a[0]<18).sort((a,b)=>a[0]-b[0])[0]?.[1];
 }
+function compare(b,a){
+  const pick=document.createElement('select');pick.style.cssText='width:100%;margin-bottom:8px';
+  pick.add(new Option(tx(['⚖️ Comparar con…','⚖️ Compare with…','⚖️ Comparar com…']),''));
+  countries.filter(f=>ISO[f.id]&&f!==a).sort((x,y)=>nameOf(x).localeCompare(nameOf(y),lang)).forEach(f=>pick.add(new Option(nameOf(f),f.id)));
+  const out=el('div','');b.append(pick,out);
+  pick.onchange=()=>{
+    out.replaceChildren();const o=countries.find(f=>f.id===pick.value);if(!o)return;
+    const line=(label,x,y,head)=>{const d=el('div','');d.style.cssText='display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px'+(head?';font-weight:700':'');const cells=[el('span',label),el('span',x),el('span',y)];d.append(...cells);out.append(d);return cells};
+    line('',nameOf(a),nameOf(o),true);
+    for(const id of['SP.POP.TOTL','NY.GDP.PCAP.CD','SP.DYN.LE00.IN','FP.CPI.TOTL.ZG','SL.UEM.TOTL.ZS']){
+      const cells=line(tx(IND[id]),'…','…');
+      [a,o].forEach((f,i)=>wb(ISO[f.id],id).then(d=>{cells[i+1].textContent=d&&d.value!=null?new Intl.NumberFormat(lang,{maximumFractionDigits:1,notation:d.value>1e6?'compact':'standard'}).format(d.value)+' ('+d.date+')':'—'}).catch(()=>{cells[i+1].textContent='—'}));
+    }
+    const src=el('p',tx(['Fuente: ','Source: ','Fonte: ']),'note');src.append(link('World Bank Open Data','https://data.worldbank.org'));out.append(src);
+  };
+}
 let quakes=[],showQ=false;
 const marks=$('k'),kx=marks.getContext('2d');
 function eqLabel(){$('eq').textContent=(showQ?'● ':'○ ')+tx(['Sismos 24 h','Quakes 24 h','Sismos 24 h']);$('eq').setAttribute('aria-pressed',showQ)}
@@ -326,6 +342,7 @@ function panel(){
   }else{
     const km=sel.properties.km||Math.round(d3.geoArea(sel)*6371*6371),f=F[sel.id];
     const c=INFO[sel.id],l=LB[lang];
+    compare(b,sel);
     if(code)indicators(b,code,['SP.POP.TOTL','NY.GDP.PCAP.CD','FP.CPI.TOTL.ZG','SL.UEM.TOTL.ZS','SE.ADT.LITR.ZS','AG.LND.FRST.ZS']);
     const es=lang==='es';
     if(c&&!(f&&es)){
@@ -439,7 +456,8 @@ canvas.onpointerup=e=>{
 };
 canvas.onpointercancel=e=>{pts.delete(e.pointerId);pinch=0};
 canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.8,Math.min(4,zoom*(e.deltaY<0?1.1:.9)));draw()};
-$('q').onchange=e=>{const f=countries.find(f=>nameOf(f).toLocaleLowerCase(lang)===e.target.value.trim().toLocaleLowerCase(lang));if(f){e.target.blur();select(f,true)}};
+const norm=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+$('q').onchange=e=>{const v=norm(e.target.value);if(!v)return;const f=countries.find(f=>norm(nameOf(f))===v)||(v.length>2&&countries.find(f=>norm(nameOf(f)).startsWith(v)));if(f){e.target.blur();select(f,true)}else $('msg').textContent=tx(['No encontramos ese país','Country not found','País não encontrado'])};
 $('close').onclick=()=>{zoom=1;select(null)};
 $('study').onclick=()=>{score=0;asked=0;question()};
 $('fav').onclick=toggleFav;
