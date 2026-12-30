@@ -26,7 +26,7 @@ button,input,select{font:inherit;color:inherit;background:var(--panel);border:1p
 <header><span style="display:flex;align-items:center;gap:8px"><img src="logo.png" alt="" width="34" height="34" style="border-radius:8px"><b>TERRAQIA</b></span><select id="lang" aria-label="Language"></select></header>
 <div class="search"><input id="q" list="list" autocomplete="off"><datalist id="list"></datalist></div>
 <div id="favs" style="display:flex;gap:6px;overflow-x:auto;padding:8px 14px 0;flex-shrink:0"></div>
-<main id="stage"><canvas id="c"></canvas><canvas id="o" style="pointer-events:none"></canvas><canvas id="k" style="pointer-events:none"></canvas><button id="eq" aria-pressed="false" style="position:absolute;top:8px;inset-inline-end:14px;z-index:1;font-size:14px"></button><div id="msg"></div></main>
+<main id="stage"><canvas id="c"></canvas><canvas id="o" style="pointer-events:none"></canvas><canvas id="k" style="pointer-events:none"></canvas><button id="study" style="position:absolute;top:8px;inset-inline-start:14px;z-index:1;font-size:14px"></button><button id="eq" aria-pressed="false" style="position:absolute;top:8px;inset-inline-end:14px;z-index:1;font-size:14px"></button><div id="msg"></div></main>
 <style>#sheet{background:var(--panel);border-radius:20px 20px 0 0;padding:14px 16px;max-height:48%;overflow:auto}#sheet[hidden]{display:none}.top{display:flex;justify-content:space-between;align-items:center;gap:8px}h1{font-size:24px}nav{display:flex;gap:6px;margin:10px 0}nav button{flex:1;background:none}nav button[aria-selected=true]{background:var(--acc);color:#04111f;border-color:var(--acc);font-weight:600}.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.row span:last-child{color:var(--mute);text-align:end}.news{padding:8px 0;border-bottom:1px solid var(--line)}.news small{color:var(--mute)}.news a{margin-top:2px;font-size:13px}.note{color:var(--mute);font-size:13px;margin-top:10px}a{color:var(--acc);display:inline-block;margin-top:12px}</style>
 <section id="sheet" hidden>
 <div class="top"><h1 id="name"></h1><span style="display:flex;gap:6px"><button id="fav" aria-pressed="false"></button><button id="close" aria-label="Close">✕</button></span></div>
@@ -82,7 +82,7 @@ function setLang(l){
   lang=l;try{localStorage.setItem('atlasLang',l)}catch(e){}
   document.documentElement.lang=l;document.documentElement.dir=l==='ar'?'rtl':'ltr';
   names=new Intl.DisplayNames([l],{type:'region'});
-  $('q').placeholder=t(1);$('q').value='';eqLabel();paintFavs();
+  $('q').placeholder=t(1);$('q').value='';eqLabel();$('study').textContent=tx(['🎓 Estudiar','🎓 Study','🎓 Estudar']);paintFavs();
   $('msg').textContent=state==='load'?t(16):state==='error'?t(17):t(2);
   document.querySelectorAll('nav button').forEach((b,i)=>b.textContent=i<3?t(3+i):tx(i===3?['Historia','History','História']:['Lugares','Places','Lugares']));
   $('list').replaceChildren(...countries.map(nameOf).sort((a,b)=>a.localeCompare(b,l)).map(n=>new Option(n)));
@@ -193,6 +193,47 @@ function places(b,id){
       box.append(im,link(x.name,x.url),c)}
   }).catch(e=>{console.warn(e);delete pcache[k];box.textContent=tx(['No se pudo cargar','Could not load','Não carregou'])});
 }
+// Modo estudio: adivinar país en el globo, banderas y capitales
+let score=0,asked=0;
+// Capitales en el idioma elegido (Wikidata); si falla, se usan las de world-countries
+const caps={},capsReq={};
+function loadCaps(l){
+  return capsReq[l]||(capsReq[l]=(async()=>{
+    const q=`SELECT ?n ?capLabel WHERE{?c wdt:P299 ?n; wdt:P36 ?cap. SERVICE wikibase:label{bd:serviceParam wikibase:language "${l},en".}}`;
+    const j=await getJSON('https://query.wikidata.org/sparql?format=json&query='+encodeURIComponent(q));
+    const m={};for(const r of j.results.bindings){const k=r.n.value,v=r.capLabel.value;if(/^Q\d+$/.test(v))continue;(m[k]=m[k]||new Set).add(v)}
+    for(const k in m)m[k]=[...m[k]].join(', ');
+    caps[l]=m;
+  })().catch(e=>{console.warn(e);delete capsReq[l]}));
+}
+const capOf=id=>caps[lang]?.[id]||(INFO[id]?.capital||[]).join(', ');
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+async function question(){
+  await loadCaps(lang);
+  const pool=countries.filter(f=>{const c=INFO[f.id];return ISO[f.id]&&c&&c.independent&&c.capital?.[0]});
+  if(pool.length<4){$('msg').textContent=tx(['Todavía cargando, probá en unos segundos','Still loading, try again shortly','Ainda carregando, tente em instantes']);return}
+  const four=shuffle([...pool]).slice(0,4),right=four[0],type=Math.floor(Math.random()*3);
+  const label=f=>type===2?capOf(f.id):nameOf(f);
+  sel=type===0?right:null;spin=false;paintSel();sel=null;
+  if(type===0){const c=d3.geoCentroid(right);rot=[-c[0],-c[1],0];zoom=2}else zoom=1;
+  $('sheet').hidden=false;$('msg').textContent='';$('fav').hidden=true;
+  document.querySelector('#sheet nav').style.display='none';
+  $('name').textContent=tx(['Puntaje: ','Score: ','Pontos: '])+score+'/'+asked;
+  const ask=el('p',[tx(['¿Qué país está marcado?','Which country is highlighted?','Que país está marcado?']),
+    tx(['¿De qué país es esta bandera?','Whose flag is this?','De que país é esta bandeira?']),
+    tx(['¿Cuál es la capital de ','What is the capital of ','Qual é a capital de '])+nameOf(right)+'?'][type]);
+  $('body').replaceChildren(ask);
+  if(type===1){const im=document.createElement('img');im.src='https://flagcdn.com/w160/'+ISO[right.id].toLowerCase()+'.png';im.alt='';im.style.cssText='display:block;height:70px;margin:8px auto;border:1px solid var(--line)';$('body').append(im)}
+  const grid=el('div','');grid.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px';
+  let done=false;
+  const buttons=shuffle([...four]).map(f=>{const b=el('button',label(f));b.onclick=()=>{
+    if(done)return;done=true;asked++;if(f===right)score++;else{b.style.background='#8c2f39';b.textContent='✗ '+label(f)}
+    for(const[x,btn]of buttons)if(x===right){btn.style.background='#1f7a4a';btn.textContent='✓ '+label(right)}
+    $('name').textContent=tx(['Puntaje: ','Score: ','Pontos: '])+score+'/'+asked;
+    const next=el('button',tx(['Siguiente →','Next →','Próxima →']));next.style.cssText='width:100%;margin-top:10px';next.onclick=question;$('body').append(next);next.scrollIntoView({block:'nearest'})};
+    return[f,b]});
+  grid.append(...buttons.map(a=>a[1]));$('body').append(grid);size();
+}
 let quakes=[],showQ=false;
 const marks=$('k'),kx=marks.getContext('2d');
 function eqLabel(){$('eq').textContent=(showQ?'● ':'○ ')+tx(['Sismos 24 h','Quakes 24 h','Sismos 24 h']);$('eq').setAttribute('aria-pressed',showQ)}
@@ -265,15 +306,17 @@ function panel(){
     const km=Math.round(d3.geoArea(sel)*6371*6371),f=F[sel.id];
     const c=INFO[sel.id],l=LB[lang];
     if(code)indicators(b,code,['SP.POP.TOTL','NY.GDP.PCAP.CD','FP.CPI.TOTL.ZG','SL.UEM.TOTL.ZS','SE.ADT.LITR.ZS','AG.LND.FRST.ZS']);
-    if(c&&!f){
-      b.append(row(l[0],(c.capital||[]).join(', ')||'—'),
+    const es=lang==='es';
+    if(c&&!(f&&es)){
+      const id=sel.id,cr=row(l[0],capOf(id)||'—');loadCaps(lang).then(()=>{cr.lastChild.textContent=capOf(id)||'—'});
+      b.append(cr,
         row(l[1],Object.entries(c.languages||{}).map(([k,v])=>dn('language',k,v)).join(', ')||'—'),
         row(l[2],Object.entries(c.currencies||{}).map(([k,v])=>dn('currency',k,v.name)).join(', ')||'—'));
     }
-    if(f){f.forEach((v,i)=>{const r=row(KEYS[i],v);r.lang='es';r.dir='ltr';b.append(r)})}
+    if(f&&es){f.forEach((v,i)=>{const r=row(KEYS[i],v);r.lang='es';r.dir='ltr';b.append(r)})}
     if(c)b.append(row(l[3],(c.borders||[]).map(x=>BY3[x]&&dn('region',BY3[x].cca2,BY3[x].name.common)).filter(Boolean).join(', ')||l[4]));
     b.append(row(t(14),new Intl.NumberFormat(lang).format(Number(km.toPrecision(3)))+' km²'),row(t(15),code||'—'));
-    if(f)b.append(el('p',t(18),'note'));
+    if(f&&es)b.append(el('p',t(18),'note'));
     if(c)b.append(el('p',l[5]+': mledoze/countries (ODbL)','note'));
   }
 }
@@ -376,7 +419,8 @@ canvas.onpointerup=e=>{
 canvas.onpointercancel=e=>{pts.delete(e.pointerId);pinch=0};
 canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.8,Math.min(4,zoom*(e.deltaY<0?1.1:.9)));draw()};
 $('q').onchange=e=>{const f=countries.find(f=>nameOf(f).toLocaleLowerCase(lang)===e.target.value.trim().toLocaleLowerCase(lang));if(f){e.target.blur();select(f,true)}};
-$('close').onclick=()=>select(null);
+$('close').onclick=()=>{zoom=1;select(null)};
+$('study').onclick=()=>{score=0;asked=0;question()};
 $('fav').onclick=toggleFav;
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;panel()});
 for(const k in L)$('lang').add(new Option(L[k][0],k));
