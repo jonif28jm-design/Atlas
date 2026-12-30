@@ -27,6 +27,7 @@ button,input,select{font:inherit;color:inherit;background:var(--panel);border:1p
 #sheet{border-top:1px solid #4cc3ff55;box-shadow:0 -8px 30px #0008}
 #sheet.min nav,#sheet.min #body{display:none!important}
 </style>
+<style>#sheet nav{display:grid;grid-template-columns:repeat(3,1fr)}#body details{border-bottom:1px solid var(--line);padding:10px 0}#body summary{font-weight:700;cursor:pointer}</style>
 </head>
 <body>
 <style>header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px}header b{letter-spacing:.25em}.search{padding:0 14px}.search input{width:100%}#stage{flex:1;min-height:0;position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#msg{position:absolute;bottom:6px;width:100%;text-align:center;color:var(--mute);font-size:14px;pointer-events:none;padding:0 14px}</style>
@@ -38,7 +39,7 @@ button,input,select{font:inherit;color:inherit;background:var(--panel);border:1p
 <section id="sheet" hidden>
 <button id="grip" aria-label="Minimizar" style="display:block;margin:-8px auto 6px;width:60px;height:22px;padding:0;border:0;background:none;color:var(--mute)">▼</button>
 <div class="top"><h1 id="name"></h1><span style="display:flex;gap:6px"><button id="fav" aria-pressed="false"></button><button id="close" aria-label="Close">✕</button></span></div>
-<nav><button data-t="health"></button><button data-t="news"></button><button data-t="facts"></button><button data-t="history"></button><button data-t="places"></button></nav>
+<nav><button data-t="health"></button><button data-t="news"></button><button data-t="facts"></button><button data-t="history"></button><button data-t="places"></button><button data-t="wiki"></button></nav>
 <div id="body"></div>
 </section>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
@@ -95,7 +96,7 @@ function setLang(l){
   names=new Intl.DisplayNames([l],{type:'region'});
   $('q').placeholder=t(1);$('q').value='';eqLabel();$('study').textContent=tx(['🎓 Estudiar','🎓 Study','🎓 Estudar']);paintFavs();
   $('msg').textContent=state==='load'?t(16):state==='error'?t(17):t(2);
-  document.querySelectorAll('nav button').forEach((b,i)=>b.textContent=i<3?t(3+i):tx(i===3?['Historia','History','História']:['Lugares','Places','Lugares']));
+  document.querySelectorAll('nav button').forEach((b,i)=>b.textContent=i<3?t(3+i):tx([['Historia','History','História'],['Lugares','Places','Lugares'],['Enciclopedia','Encyclopedia','Enciclopédia']][i-3]));
   $('list').replaceChildren(...countries.map(nameOf).sort((a,b)=>a.localeCompare(b,l)).map(n=>new Option(n)));
   panel();
 }
@@ -302,6 +303,61 @@ function curiosities(b,id){
     box.append(h,...rows,src);
   }).catch(e=>{console.warn(e);delete fcache[k]});
 }
+// Enciclopedia: secciones del artículo de Wikipedia del país, más datos de gobierno de Wikidata
+const ecache={};
+const CATS=[['🗺️',['Geografía','Geography','Geografia'],/geograf|geography/i],
+ ['🌦️',['Clima','Climate','Clima'],/^clima|^climate/i],
+ ['🎭',['Cultura','Culture','Cultura'],/cultura|culture/i],
+ ['🏛️',['Gobierno y política','Government and politics','Governo e política'],/gobierno|pol[ií]tic|government|governo/i]];
+function sections(text){
+  const out=[];let cur=null;
+  for(const line of text.split('\n')){
+    const h=line.match(/^(={2,6})\s*(.*?)\s*=+$/);
+    if(h){cur={level:h[1].length,title:h[2],text:[]};out.push(cur)}else if(cur&&line.trim())cur.text.push(line.trim());
+  }
+  return out;
+}
+function pick(list,re){
+  const i=list.findIndex(x=>re.test(x.title));if(i<0)return null;
+  const paras=[...list[i].text];
+  for(let j=i+1;j<list.length&&list[j].level>list[i].level;j++)paras.push(...list[j].text);
+  const out=[];let n=0;for(const p of paras){if(n>1500)break;out.push(p);n+=p.length}
+  return out.length?{title:list[i].title,paras:out}:null;
+}
+async function loadWiki(id,l){
+  const found=await api('www.wikidata.org',{action:'query',list:'search',srsearch:'haswbstatement:P299='+id});
+  const qid=found.query.search[0]?.title;if(!qid)return null;
+  const e=(await api('www.wikidata.org',{action:'wbgetentities',ids:qid,props:'sitelinks'})).entities[qid];
+  const x=['es','en','pt'].includes(l)&&e.sitelinks?.[l+'wiki']?l:'en',title=e.sitelinks?.[x+'wiki']?.title;if(!title)return null;
+  const j=await api(x+'.wikipedia.org',{action:'query',titles:title,prop:'extracts',explaintext:1,exsectionformat:'wiki'});
+  const all=sections(Object.values(j.query.pages)[0].extract||'');
+  return{lang:x,url:`https://${x}.wikipedia.org/wiki/${encodeURIComponent(title.replaceAll(' ','_'))}`,cats:CATS.map(c=>pick(all,c[2]))};
+}
+async function loadGov(id,l){
+  const q=`SELECT ?p ?vLabel WHERE{?c wdt:P299 "${id}". VALUES ?p{wdt:P122 wdt:P35 wdt:P6} ?c ?p ?v. SERVICE wikibase:label{bd:serviceParam wikibase:language "${l},en".}}`;
+  const j=await getJSON('https://query.wikidata.org/sparql?format=json&query='+encodeURIComponent(q));
+  const m={};for(const r of j.results.bindings){const k=r.p.value.split('/').pop(),v=r.vLabel.value;if(!/^Q\d+$/.test(v))(m[k]=m[k]||new Set).add(v)}
+  return m;
+}
+function encyclopedia(b,id){
+  const box=el('div',tx(['Cargando…','Loading…','Carregando…']));b.append(box);
+  if(!/^\d{3}$/.test(id)){box.textContent=tx(['Sin información','No information','Sem informação']);return}
+  const k=id+lang;
+  (ecache[k]||(ecache[k]=Promise.all([loadWiki(id,lang),loadGov(id,lang).catch(()=>({}))]))).then(([w,g])=>{
+    box.textContent='';
+    CATS.forEach((c,i)=>{
+      const sec=w?.cats[i],facts=i===3?[['P122',['Forma de gobierno','Form of government','Forma de governo']],['P35',['Jefe de Estado','Head of state','Chefe de Estado']],['P6',['Jefe de Gobierno','Head of government','Chefe de Governo']]].filter(f=>g[f[0]]):[];
+      if(!sec&&!facts.length)return;
+      const d=document.createElement('details');d.append(el('summary',c[0]+' '+tx(c[1])));
+      for(const f of facts)d.append(row(tx(f[1]),[...g[f[0]]].join(', ')));
+      if(facts.length){const n=el('p',tx(['Fuente: ','Source: ','Fonte: ']),'note');n.append(link('Wikidata','https://www.wikidata.org'));d.append(n)}
+      if(sec){for(const p of sec.paras){const e=el('p',p);e.lang=w.lang;d.append(e)}
+        const n=el('p','CC BY-SA · ','note');n.append(link('Wikipedia',w.url+'#'+encodeURIComponent(sec.title.replaceAll(' ','_'))));d.append(n)}
+      box.append(d);
+    });
+    if(!box.children.length)box.textContent=tx(['Sin información','No information','Sem informação']);
+  }).catch(e=>{console.warn(e);delete ecache[k];box.textContent=tx(['No se pudo cargar','Could not load','Não carregou'])});
+}
 let quakes=[],showQ=false;
 const marks=$('k'),kx=marks.getContext('2d');
 function eqLabel(){$('eq').textContent=(showQ?'● ':'○ ')+tx(['Sismos 24 h','Quakes 24 h','Sismos 24 h']);$('eq').setAttribute('aria-pressed',showQ)}
@@ -368,6 +424,8 @@ function panel(){
   if(sel.id===MLV)b.append(el('p',tx(['Administradas por el Reino Unido. Argentina reclama su soberanía y la ONU reconoce la disputa.','Administered by the United Kingdom. Argentina claims sovereignty and the UN recognizes the dispute.','Administradas pelo Reino Unido. A Argentina reivindica a soberania e a ONU reconhece a disputa.']),'note'));
   if(tab==='health'){
     if(code)indicators(b,code,['SP.DYN.LE00.IN','SH.DYN.MORT','SH.IMM.MEAS','SH.DYN.AIDS.ZS','SH.TBS.INCD','SH.MLR.INCD.P3']);
+  }else if(tab==='wiki'){
+    encyclopedia(b,sel.id);
   }else if(tab==='places'){
     places(b,sel.id);
   }else if(tab==='history'){
