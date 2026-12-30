@@ -215,6 +215,7 @@ function panel(){
   if(!sel){$('sheet').hidden=true;return}
   $('sheet').hidden=false;$('msg').textContent='';
   const n=nameOf(sel),code=ISO[sel.id],b=$('body');$('name').textContent=n;paintStar();
+  if(code){const fl=document.createElement('img');fl.src='https://flagcdn.com/w80/'+code.toLowerCase()+'.png';fl.alt='';fl.style.cssText='height:22px;width:auto;margin-inline-end:10px;border-radius:3px;border:1px solid var(--line);vertical-align:baseline';fl.onerror=()=>fl.remove();$('name').prepend(fl)}
   document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x.dataset.t===tab));
   b.replaceChildren();
   if(tab==='health'){
