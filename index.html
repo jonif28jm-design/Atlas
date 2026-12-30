@@ -468,6 +468,7 @@ $('fav').onclick=toggleFav;
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;panel()});
 for(const k in L)$('lang').add(new Option(L[k][0],k));
 $('lang').value=lang;$('lang').onchange=e=>setLang(e.target.value);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(e=>console.warn(e));
 setLang(lang);
 new ResizeObserver(size).observe($('stage'));
 let last=0;(function tick(now=0){
