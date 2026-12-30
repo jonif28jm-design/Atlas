@@ -19,6 +19,7 @@ body{background:var(--bg);color:var(--text);font:16px/1.45 system-ui,sans-serif;
 button,input,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 12px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<style>#sheet nav{gap:4px}#sheet nav button{font-size:13px;padding:9px 2px;min-width:0}</style>
 </head>
 <body>
 <style>header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px}header b{letter-spacing:.25em}.search{padding:0 14px}.search input{width:100%}#stage{flex:1;min-height:0;position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#msg{position:absolute;bottom:6px;width:100%;text-align:center;color:var(--mute);font-size:14px;pointer-events:none;padding:0 14px}</style>
@@ -29,7 +30,7 @@ button,input,select{font:inherit;color:inherit;background:var(--panel);border:1p
 <style>#sheet{background:var(--panel);border-radius:20px 20px 0 0;padding:14px 16px;max-height:48%;overflow:auto}#sheet[hidden]{display:none}.top{display:flex;justify-content:space-between;align-items:center;gap:8px}h1{font-size:24px}nav{display:flex;gap:6px;margin:10px 0}nav button{flex:1;background:none}nav button[aria-selected=true]{background:var(--acc);color:#04111f;border-color:var(--acc);font-weight:600}.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.row span:last-child{color:var(--mute);text-align:end}.news{padding:8px 0;border-bottom:1px solid var(--line)}.news small{color:var(--mute)}.news a{margin-top:2px;font-size:13px}.note{color:var(--mute);font-size:13px;margin-top:10px}a{color:var(--acc);display:inline-block;margin-top:12px}</style>
 <section id="sheet" hidden>
 <div class="top"><h1 id="name"></h1><span style="display:flex;gap:6px"><button id="fav" aria-pressed="false"></button><button id="close" aria-label="Close">✕</button></span></div>
-<nav><button data-t="health"></button><button data-t="news"></button><button data-t="facts"></button><button data-t="history"></button></nav>
+<nav><button data-t="health"></button><button data-t="news"></button><button data-t="facts"></button><button data-t="history"></button><button data-t="places"></button></nav>
 <div id="body"></div>
 </section>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
@@ -83,7 +84,7 @@ function setLang(l){
   names=new Intl.DisplayNames([l],{type:'region'});
   $('q').placeholder=t(1);$('q').value='';eqLabel();paintFavs();
   $('msg').textContent=state==='load'?t(16):state==='error'?t(17):t(2);
-  document.querySelectorAll('nav button').forEach((b,i)=>b.textContent=i<3?t(3+i):tx(['Historia','History','História']));
+  document.querySelectorAll('nav button').forEach((b,i)=>b.textContent=i<3?t(3+i):tx(i===3?['Historia','History','História']:['Lugares','Places','Lugares']));
   $('list').replaceChildren(...countries.map(nameOf).sort((a,b)=>a.localeCompare(b,l)).map(n=>new Option(n)));
   panel();
 }
@@ -161,6 +162,37 @@ function history_(b,id){
     if(!d.img&&!d.text)box.textContent=tx(['Sin información','No information','Sem informação']);
   }).catch(e=>{console.warn(e);delete hcache[k];box.textContent=tx(['No se pudo cargar','Could not load','Não carregou'])});
 }
+// Lugares: sitios Patrimonio de la Humanidad (Wikidata) con fotos de Wikimedia Commons
+const pcache={};
+async function loadPlaces(id,l){
+  if(!/^\d{3}$/.test(id))return[];
+  const q=`SELECT ?i ?iLabel (SAMPLE(?img) AS ?photo) (SAMPLE(?art) AS ?page) WHERE{
+?c wdt:P299 "${id}". ?i wdt:P1435 wd:Q9259; wdt:P17 ?c; wdt:P18 ?img.
+OPTIONAL{?art schema:about ?i; schema:isPartOf <https://${l}.wikipedia.org/>.}
+SERVICE wikibase:label{bd:serviceParam wikibase:language "${l},en".}} GROUP BY ?i ?iLabel LIMIT 12`;
+  const j=await getJSON('https://query.wikidata.org/sparql?format=json&query='+encodeURIComponent(q));
+  const list=j.results.bindings.map(r=>{const file=decodeURIComponent(r.photo.value.split('/Special:FilePath/')[1]);
+    return{name:r.iLabel.value,file,img:r.photo.value.replace('http:','https:')+'?width=600',url:r.page?.value||r.i.value,page:'https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(file),credit:''}});
+  if(list.length)try{
+    const c=await api('commons.wikimedia.org',{action:'query',titles:list.map(x=>'File:'+x.file).join('|'),prop:'imageinfo',iiprop:'extmetadata'});
+    const plain=h=>new DOMParser().parseFromString(h||'','text/html').body.textContent.trim().slice(0,60);
+    for(const pg of Object.values(c.query.pages)){const m=pg.imageinfo?.[0]?.extmetadata;if(!m)continue;
+      for(const x of list)if('File:'+x.file.replaceAll('_',' ')===pg.title)x.credit=[plain(m.Artist?.value),plain(m.LicenseShortName?.value)].filter(Boolean).join(' · ')}
+  }catch(e){console.warn(e)}
+  return list;
+}
+function places(b,id){
+  const box=el('div',tx(['Cargando…','Loading…','Carregando…']));b.append(box);
+  const k=id+lang;
+  (pcache[k]||(pcache[k]=loadPlaces(id,lang))).then(list=>{
+    box.textContent=list.length?'':tx(['No encontramos sitios Patrimonio de la Humanidad con foto.','No World Heritage sites with photos found.','Não encontramos sítios do Patrimônio Mundial com foto.']);
+    if(!list.length)return;
+    box.append(el('p',tx(['Patrimonio de la Humanidad','World Heritage sites','Patrimônio Mundial']),'note'));
+    for(const x of list){const im=document.createElement('img');im.src=x.img;im.alt=x.name;im.loading='lazy';im.style.cssText='width:100%;height:170px;object-fit:cover;border-radius:12px;margin-top:10px';
+      const c=el('p',x.credit?x.credit+' · ':'','note');c.append(link('Wikimedia Commons',x.page));
+      box.append(im,link(x.name,x.url),c)}
+  }).catch(e=>{console.warn(e);delete pcache[k];box.textContent=tx(['No se pudo cargar','Could not load','Não carregou'])});
+}
 let quakes=[],showQ=false;
 const marks=$('k'),kx=marks.getContext('2d');
 function eqLabel(){$('eq').textContent=(showQ?'● ':'○ ')+tx(['Sismos 24 h','Quakes 24 h','Sismos 24 h']);$('eq').setAttribute('aria-pressed',showQ)}
@@ -220,6 +252,8 @@ function panel(){
   b.replaceChildren();
   if(tab==='health'){
     if(code)indicators(b,code,['SP.DYN.LE00.IN','SH.DYN.MORT','SH.IMM.MEAS','SH.DYN.AIDS.ZS','SH.TBS.INCD','SH.MLR.INCD.P3']);
+  }else if(tab==='places'){
+    places(b,sel.id);
   }else if(tab==='history'){
     history_(b,sel.id);
   }else if(tab==='news'){
