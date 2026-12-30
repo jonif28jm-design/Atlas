@@ -194,7 +194,7 @@ function places(b,id){
   }).catch(e=>{console.warn(e);delete pcache[k];box.textContent=tx(['No se pudo cargar','Could not load','Não carregou'])});
 }
 // Modo estudio: adivinar país en el globo, banderas y capitales
-let score=0,asked=0;
+let score=0,asked=0,quiz=null;
 // Capitales en el idioma elegido (Wikidata); si falla, se usan las de world-countries
 const caps={},capsReq={};
 function loadCaps(l){
@@ -214,7 +214,7 @@ async function question(){
   if(pool.length<4){$('msg').textContent=tx(['Todavía cargando, probá en unos segundos','Still loading, try again shortly','Ainda carregando, tente em instantes']);return}
   const four=shuffle([...pool]).slice(0,4),right=four[0],type=Math.floor(Math.random()*3);
   const label=f=>type===2?capOf(f.id):nameOf(f);
-  sel=type===0?right:null;spin=false;paintSel();sel=null;
+  quiz=type===0?right.id:null;sel=type===0?right:null;spin=false;paintSel();sel=null;
   if(type===0){const c=d3.geoCentroid(right);rot=[-c[0],-c[1],0];zoom=2}else zoom=1;
   $('sheet').hidden=false;$('msg').textContent='';$('fav').hidden=true;
   document.querySelector('#sheet nav').style.display='none';
@@ -234,12 +234,32 @@ async function question(){
     return[f,b]});
   grid.append(...buttons.map(a=>a[1]));$('body').append(grid);size();
 }
+// Países muy chicos: se agregan si faltan en el mapa, con un punto para verlos y tocarlos
+let tiny=[];
+function addMissing(){
+  if(!countries.length||!Object.keys(INFO).length)return;
+  const have=new Set(countries.map(f=>f.id));
+  for(const c of Object.values(INFO)){
+    if(!c.independent||!ISO[c.ccn3]||have.has(c.ccn3)||c.latlng?.length!==2)continue;
+    countries.push({type:'Feature',id:c.ccn3,properties:{name:c.name.common,km:c.area},geometry:d3.geoCircle().center([c.latlng[1],c.latlng[0]]).radius(.3)()});
+  }
+  tiny=countries.filter(f=>ISO[f.id]&&d3.geoArea(f)<1e-4);
+  paintBase();setLang(lang);draw();
+}
+function tinyAt(pt){
+  const p=proj(),mid=[-rot[0],-rot[1]];
+  return tiny.map(f=>{const c=d3.geoCentroid(f);if(d3.geoDistance(c,mid)>1.55)return[99,f];const[x,y]=p(c);return[Math.hypot(x-pt[0],y-pt[1]),f]}).filter(a=>a[0]<18).sort((a,b)=>a[0]-b[0])[0]?.[1];
+}
 let quakes=[],showQ=false;
 const marks=$('k'),kx=marks.getContext('2d');
 function eqLabel(){$('eq').textContent=(showQ?'● ':'○ ')+tx(['Sismos 24 h','Quakes 24 h','Sismos 24 h']);$('eq').setAttribute('aria-pressed',showQ)}
 function paintMarks(){
   if(!W)return;const k=marks.width/W;kx.setTransform(k,0,0,k,0,0);kx.clearRect(0,0,W,H);
-  if(!showQ)return;const p=proj(),mid=[-rot[0],-rot[1]];
+  const p=proj(),mid=[-rot[0],-rot[1]];
+  for(const f of tiny){const c=d3.geoCentroid(f);if(d3.geoDistance(c,mid)>1.55)continue;const[x,y]=p(c);
+    kx.beginPath();kx.arc(x,y,sel?.id===f.id?6:2.5,0,7);kx.fillStyle=sel?.id===f.id||quiz===f.id?'#ffc857':'#fff';kx.fill();
+    if(quiz===f.id){kx.beginPath();kx.arc(x,y,9,0,7);kx.strokeStyle='#ffc857';kx.lineWidth=2;kx.stroke();kx.lineWidth=1}}
+  if(!showQ)return;
   for(const q of quakes){if(d3.geoDistance(q.pos,mid)>1.55)continue;const[x,y]=p(q.pos);
     kx.beginPath();kx.arc(x,y,Math.max(4,(q.mag-3)*3),0,7);kx.fillStyle='rgba(255,110,70,.75)';kx.fill();kx.strokeStyle='#fff';kx.stroke()}
 }
@@ -284,6 +304,7 @@ function toggleFav(){
   paintStar();paintFavs();
 }
 function panel(){
+  quiz=null;draw();
   document.querySelector('#sheet nav').style.display='';
   if(!sel){$('sheet').hidden=true;return}
   $('sheet').hidden=false;$('msg').textContent='';
@@ -303,7 +324,7 @@ function panel(){
     for(const[d,title,url]of list){const c=el('div','','news');c.lang=auto?auto.lang:'es';c.dir='ltr';c.append(el('small',d),el('p',title),link(new URL(url).hostname.replace('www.',''),url));b.append(c)}
     b.append(el('p',auto?(AUTO_NOTE[lang]||AUTO_NOTE.en):t(19)+' '+t(18),'note'));
   }else{
-    const km=Math.round(d3.geoArea(sel)*6371*6371),f=F[sel.id];
+    const km=sel.properties.km||Math.round(d3.geoArea(sel)*6371*6371),f=F[sel.id];
     const c=INFO[sel.id],l=LB[lang];
     if(code)indicators(b,code,['SP.POP.TOTL','NY.GDP.PCAP.CD','FP.CPI.TOTL.ZG','SL.UEM.TOTL.ZS','SE.ADT.LITR.ZS','AG.LND.FRST.ZS']);
     const es=lang==='es';
@@ -414,7 +435,7 @@ canvas.onpointermove=e=>{
 };
 canvas.onpointerup=e=>{
   pts.delete(e.pointerId);pinch=0;
-  if(moved<8&&!pts.size){const q=xy(e),eq=quakeAt(q);if(eq)return quakeSheet(eq);if(Math.hypot(q[0]-W/2,q[1]-H/2)<=radius()){const c=proj().invert(q),f=countries.find(f=>d3.geoContains(f,c));if(f)select(f)}}
+  if(moved<8&&!pts.size){const q=xy(e),eq=quakeAt(q);if(eq)return quakeSheet(eq);if(Math.hypot(q[0]-W/2,q[1]-H/2)<=radius()){const c=proj().invert(q),f=tinyAt(q)||countries.find(f=>d3.geoContains(f,c));if(f)select(f)}}
 };
 canvas.onpointercancel=e=>{pts.delete(e.pointerId);pinch=0};
 canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.8,Math.min(4,zoom*(e.deltaY<0?1.1:.9)));draw()};
@@ -435,13 +456,13 @@ photo.onerror=()=>{const sc=document.createElement('script');sc.src='earth.js';s
 photo.src='Earth.jpg';
 (async()=>{
   const u='https://cdn.jsdelivr.net/npm/world-countries@5.1.0/countries.json';
-  try{let m;try{m=await import(u+'/+esm')}catch(e){m=await import(u,{with:{type:'json'}})}addInfo(m.default);panel()}catch(e){console.warn(e)}
+  try{let m;try{m=await import(u+'/+esm')}catch(e){m=await import(u,{with:{type:'json'}})}addInfo(m.default);addMissing();panel()}catch(e){console.warn(e)}
 })();
 (async()=>{
   const u='https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json';
   try{
     let m;try{m=await import(u+'/+esm')}catch(e){m=await import(u,{with:{type:'json'}})}
-    countries=topojson.feature(m.default,m.default.objects.countries).features;state='ok';paintBase();
+    countries=topojson.feature(m.default,m.default.objects.countries).features;state='ok';paintBase();addMissing();
   }catch(e){state='error'}
   setLang(lang);draw();
 })();
