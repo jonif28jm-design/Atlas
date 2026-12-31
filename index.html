@@ -109,6 +109,7 @@ function setLang(l){
 const CREDITS=[
  [['Mapa de calles','Street map','Mapa de ruas'],'OpenStreetMap','https://www.openstreetmap.org/copyright',['© colaboradores de OpenStreetMap (ODbL)','© OpenStreetMap contributors (ODbL)','© colaboradores do OpenStreetMap (ODbL)']],
  [['Estilo y teselas','Map tiles','Estilo e blocos do mapa'],'OpenFreeMap · OpenMapTiles','https://openfreemap.org',['Gratuito','Free','Gratuito']],
+ [['Fenómenos naturales','Natural events','Fenômenos naturais'],'NASA EONET','https://eonet.gsfc.nasa.gov',['NASA']],
  [['Clima','Weather','Clima'],'MET Norway','https://api.met.no/doc/License',['CC BY 4.0']],
  [['Búsqueda de lugares','Place search','Busca de lugares'],'Nominatim','https://operations.osmfoundation.org/policies/nominatim/',['© OpenStreetMap']],
  [['Imagen del planeta','Planet image','Imagem do planeta'],'NASA Blue Marble','https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/',['NASA Earth Observatory (Reto Stöckli)']],
@@ -389,23 +390,33 @@ function encyclopedia(b,id){
   }).catch(e=>{console.warn(e);delete ecache[k];box.textContent=tx(['No se pudo cargar','Could not load','Não carregou'])});
 }
 let quakes=[],showQ=false;
-function eqLabel(){$('eq').textContent=(showQ?'● ':'○ ')+tx(['Sismos 24 h','Quakes 24 h','Sismos 24 h']);$('eq').setAttribute('aria-pressed',showQ)}
+function eqLabel(){$('eq').textContent=(showQ?'● ':'○ ')+tx(['Fenómenos','Events','Fenômenos']);$('eq').setAttribute('aria-pressed',showQ)}
+const KIND={severeStorms:['#b18cff','🌀',['Tormenta','Storm','Tempestade']],volcanoes:['#ff2d55','🌋',['Volcán','Volcano','Vulcão']],wildfires:['#ffb000','🔥',['Incendio','Wildfire','Incêndio']],floods:['#2aa8ff','🌊',['Inundación','Flood','Inundação']]};
+async function loadEvents(){
+  const get=q=>getJSON('https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=10&'+q);
+  const all=await Promise.all([get('category=severeStorms,volcanoes,floods'),get('category=wildfires&limit=150')]);
+  return all.flatMap(j=>j.events).flatMap(e=>{
+    const g=e.geometry?.[e.geometry.length-1],kind=e.categories?.[0]?.id;if(!g||!KIND[kind])return[];
+    const pos=g.type==='Point'?g.coordinates:g.coordinates?.[0]?.[0];
+    return pos?[{kind,pos,title:e.title,time:g.date,url:e.sources?.[0]?.url||e.link}]:[];
+  });
+}
 function quakeSheet(q){
   openSheet();
   studying=false;quiz=null;sel=null;spin=false;paintSel();draw();
   $('sheet').hidden=false;document.querySelector('#sheet nav').style.display='none';$('msg').textContent='';
-  $('fav').hidden=true;$('name').textContent='M '+q.mag.toFixed(1);
-  const place=el('p',q.place);place.lang='en';place.dir='ltr';
-  $('body').replaceChildren(place,el('p',new Date(q.time).toLocaleString(lang),'note'),link('USGS',q.url));size();
+  $('fav').hidden=true;const k=KIND[q.kind];$('name').textContent=k?k[1]+' '+tx(k[2]):'M '+q.mag.toFixed(1);
+  const place=el('p',k?q.title:q.place);place.lang='en';place.dir='ltr';
+  $('body').replaceChildren(place,el('p',new Date(q.time).toLocaleString(lang),'note'),link(k?tx(['Fuente (vía NASA EONET)','Source (via NASA EONET)','Fonte (via NASA EONET)']):'USGS',q.url));size();
 }
 $('eq').onclick=async()=>{
   showQ=!showQ;eqLabel();draw();
-  if(!showQ){if(!sel)panel();return}
-  try{
-    const r=await fetch('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson',{cache:'no-cache'});if(!r.ok)throw r.status;
-    const j=await r.json();
-    quakes=j.features.map(f=>({pos:f.geometry.coordinates.slice(0,2),mag:f.properties.mag,place:f.properties.place,time:f.properties.time,url:f.properties.url}));
-  }catch(e){showQ=false;eqLabel();$('msg').textContent=tx(['No se pudieron cargar los sismos','Could not load earthquakes','Não foi possível carregar os sismos'])}
+  if(!showQ){$('msg').textContent=t(2);if(!sel)panel();return}
+  $('msg').textContent=tx(['Buscando…','Searching…','Buscando…']);
+  const[eq,ev]=await Promise.allSettled([getJSON('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson'),loadEvents()]);
+  quakes=[...(eq.status==='fulfilled'?eq.value.features.map(f=>({pos:f.geometry.coordinates.slice(0,2),mag:f.properties.mag,place:f.properties.place,time:f.properties.time,url:f.properties.url})):[]),...(ev.status==='fulfilled'?ev.value:[])];
+  if(eq.status==='rejected'&&ev.status==='rejected'){showQ=false;eqLabel();$('msg').textContent=tx(['No se pudieron cargar los fenómenos','Could not load events','Não foi possível carregar os fenômenos'])}
+  else $('msg').textContent=(eq.status==='rejected'||ev.status==='rejected'?tx(['Faltan datos · ','Some data missing · ','Faltam dados · ']):'')+'🟠 '+tx(['sismo','quake','sismo'])+' · 🌀 · 🌋 · 🔥 · 🌊';
   draw();
 };
 // Favoritos: se guardan en este teléfono
@@ -499,7 +510,7 @@ function draw(){
   if(!ready)return;
   if(drawn!==countries.length){drawn=countries.length;map.getSource('borders').setData(borderLines(countries))}
   map.getSource('tiny').setData(col(tiny.map(f=>point(d3.geoCentroid(f),{id:f.id,on:sel?.id===f.id||quiz===f.id}))));
-  map.getSource('quakes').setData(col(showQ?quakes.map((q,i)=>point(q.pos,{i,r:Math.max(5,(q.mag-3)*3)})):[]));
+  map.getSource('quakes').setData(col(showQ?quakes.map((q,i)=>point(q.pos,{i,r:q.kind?6:Math.max(5,(q.mag-3)*3),c:q.kind?KIND[q.kind][0]:'#ff6e46'})):[]));
   // En modo estudio se ocultan los nombres para no regalar la respuesta
   for(const l of map.getStyle().layers)if(l.type==='symbol')map.setLayoutProperty(l.id,'visibility',studying||!showNames?'none':'visible');
   map.getSource('near').setData(col(nearList.map((x,i)=>point(x.pos,{i}))));
@@ -675,7 +686,7 @@ function startMap(){
     map.addLayer({id:'borders',type:'line',source:'borders',maxzoom:6,paint:{'line-color':'#fff','line-opacity':.7,'line-width':.7}},top);
     map.addLayer({id:'sel',type:'fill',source:'sel',paint:{'fill-color':'#ffc857','fill-opacity':['interpolate',['linear'],['zoom'],3,.7,6,.3,9,0]}},top);
     map.addLayer({id:'tiny',type:'circle',source:'tiny',maxzoom:7,paint:{'circle-radius':['case',['get','on'],6,3],'circle-color':['case',['get','on'],'#ffc857','#fff']}});
-    map.addLayer({id:'quakes',type:'circle',source:'quakes',paint:{'circle-radius':['get','r'],'circle-color':'#ff6e46','circle-opacity':.75,'circle-stroke-color':'#fff','circle-stroke-width':1}});
+    map.addLayer({id:'quakes',type:'circle',source:'quakes',paint:{'circle-radius':['get','r'],'circle-color':['get','c'],'circle-opacity':.75,'circle-stroke-color':'#fff','circle-stroke-width':1}});
     map.addLayer({id:'near',type:'circle',source:'near',paint:{'circle-radius':8,'circle-color':'#4cc3ff','circle-stroke-color':'#fff','circle-stroke-width':2}});
     ready=true;drawn=0;mapLang();draw();paintSel();
   });
