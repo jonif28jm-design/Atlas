@@ -572,7 +572,47 @@ function mapButtons(){
   $('near').textContent=tx(['📍 Cerca de acá','📍 Around here','📍 Perto daqui']);
 }
 $('names').onclick=()=>{showNames=!showNames;try{localStorage.setItem('terraqiaNames',showNames?'1':'0')}catch(e){}mapButtons();draw()};
-const openNear=x=>{map.flyTo({center:x.pos,zoom:Math.max(map.getZoom(),15)});placeSheet(x.title,null,x.pos[0],x.pos[1],x.id)};
+const CATS_NEAR=[
+ ['🍽️',['Comer','Eat','Comer'],['restaurant','fast_food','cafe','bar','pub','food_court','ice_cream']],
+ ['💊',['Salud','Health','Saúde'],['pharmacy','hospital','clinic','doctors','dentist']],
+ ['⛽',['Nafta','Fuel','Combustível'],['fuel','charging_station']],
+ ['🛏️',['Dormir','Stay','Dormir'],['lodging','hotel','hostel','guest_house','motel','camp_site']],
+ ['🏧',['Dinero','Money','Dinheiro'],['bank','atm']]];
+const km_=n=>new Intl.NumberFormat(lang,{maximumFractionDigits:n<1?2:1}).format(n)+' km';
+const openNear=x=>{
+  map.flyTo({center:x.pos,zoom:Math.max(map.getZoom(),x.poi?16.5:15)});
+  if(!x.poi)return placeSheet(x.title,null,x.pos[0],x.pos[1],x.id);
+  ++asked_;openSheet();$('name').textContent=x.title;
+  const src=el('p','© OpenStreetMap','note');
+  $('body').replaceChildren(el('p',x.text+' · '+km_(x.km)),link(tx(['Cómo llegar (Google Maps)','Directions (Google Maps)','Como chegar (Google Maps)']),'https://www.google.com/maps/search/?api=1&query='+x.pos[1].toFixed(6)+','+x.pos[0].toFixed(6)),src);size();
+};
+function listSheet(active,nodes){
+  openSheet();studying=false;quiz=null;sel=null;spin=false;paintSel();draw();
+  $('sheet').hidden=false;document.querySelector('#sheet nav').style.display='none';$('msg').textContent='';
+  $('fav').hidden=true;$('name').textContent=tx(['Cerca de acá','Around here','Perto daqui']);
+  const bar=el('div','');bar.style.cssText='display:flex;gap:6px;overflow-x:auto;padding:6px 0 10px';
+  const chip=(label,on,fn)=>{const b=el('button',label);b.style.cssText='flex-shrink:0;font-size:14px;padding:6px 10px'+(on?';background:var(--acc);color:#04111f':'');b.onclick=fn;bar.append(b)};
+  chip('📖 '+tx(['Interés','Sights','Interesse']),active===-1,()=>$('near').onclick());
+  CATS_NEAR.forEach((c,i)=>chip(c[0]+' '+tx(c[1]),active===i,()=>services(i)));
+  $('body').replaceChildren(bar,...nodes);size();
+}
+const itemButton=x=>{const b=el('button',x.title+' · '+km_(x.km));b.style.cssText='display:block;width:100%;text-align:start;margin-bottom:6px;font-size:14px';
+  if(x.text){const s=el('small',x.text,'note');s.style.display='block';b.append(s)}b.onclick=()=>openNear(x);return b};
+// Los servicios solo vienen en el mapa a partir del nivel de calles (zoom 14)
+async function services(i){
+  const mine=++asked_,cat=CATS_NEAR[i];nearList=[];
+  listSheet(i,[el('p',tx(['Buscando…','Searching…','Buscando…']))]);
+  if(map.getZoom()<14){map.easeTo({zoom:14.3});await new Promise(r=>map.once('idle',r))}
+  else if(!map.loaded())await new Promise(r=>map.once('idle',r));
+  if(mine!==asked_||$('sheet').hidden)return;
+  const c=map.getCenter(),source=map.getStyle().layers.find(l=>l['source-layer']==='poi')?.source||'openmaptiles',seen=new Set;
+  nearList=map.querySourceFeatures(source,{sourceLayer:'poi'}).filter(f=>cat[2].includes(f.properties.subclass)||cat[2].includes(f.properties.class)).map(f=>{
+    const p=f.properties,pos=f.geometry.coordinates,kind=String(p.subclass||p.class).replaceAll('_',' ');
+    return{poi:true,pos,title:p['name:'+lang]||p['name:latin']||p.name||kind,text:cat[0]+' '+tx(cat[1])+' · '+kind,km:d3.geoDistance(pos,[c.lng,c.lat])*6371};
+  }).sort((a,b)=>a.km-b.km).filter(x=>{const k=x.title+x.pos.map(v=>v.toFixed(3));return!seen.has(k)&&seen.add(k)}).slice(0,25);
+  const src=el('p',tx(['Fuente: © OpenStreetMap. Puede haber lugares sin cargar o cerrados.','Source: © OpenStreetMap. Some places may be missing or closed.','Fonte: © OpenStreetMap. Pode haver lugares faltando ou fechados.']),'note');
+  listSheet(i,nearList.length?[...nearList.map(itemButton),src]:[el('p',tx(['No hay ninguno cargado en esta zona','None mapped in this area','Nenhum cadastrado nesta área'])),src]);
+}
 $('near').onclick=async()=>{
   if(!map)return;spin=false;
   if(map.getZoom()<8){$('msg').textContent=tx(['Acercá el mapa a una ciudad y volvé a tocar','Zoom in to a city and tap again','Aproxime o mapa de uma cidade e toque de novo']);return}
@@ -581,13 +621,8 @@ $('near').onclick=async()=>{
     const j=await getJSON(`https://${lang}.wikipedia.org/w/api.php?`+new URLSearchParams({action:'query',format:'json',origin:'*',generator:'geosearch',ggscoord:c.lat.toFixed(5)+'|'+c.lng.toFixed(5),ggsradius:10000,ggslimit:20,prop:'coordinates|description',colimit:'max'}));
     if(mine!==asked_)return;
     nearList=Object.values(j.query?.pages||{}).filter(p=>p.coordinates).map(p=>{const pos=[p.coordinates[0].lon,p.coordinates[0].lat];return{id:p.pageid,title:p.title,text:p.description||'',pos,km:d3.geoDistance(pos,[c.lng,c.lat])*6371}}).sort((a,b)=>a.km-b.km);
-    if(!nearList.length){$('msg').textContent=tx(['No hay artículos de Wikipedia cerca','No Wikipedia articles nearby','Não há artigos da Wikipédia por perto']);draw();return}
-    openSheet();studying=false;quiz=null;sel=null;paintSel();draw();
-    $('sheet').hidden=false;document.querySelector('#sheet nav').style.display='none';$('msg').textContent='';
-    $('fav').hidden=true;$('name').textContent=tx(['Cerca de acá','Around here','Perto daqui']);
     const src=el('p',tx(['Fuente: ','Source: ','Fonte: ']),'note');src.append(link('Wikipedia','https://'+lang+'.wikipedia.org'));
-    $('body').replaceChildren(...nearList.map(x=>{const b=el('button',x.title+' · '+new Intl.NumberFormat(lang,{maximumFractionDigits:1}).format(x.km)+' km');b.style.cssText='display:block;width:100%;text-align:start;margin-bottom:6px;font-size:14px';
-      if(x.text){const s=el('small',x.text,'note');s.style.display='block';b.append(s)}b.onclick=()=>openNear(x);return b}),src);size();
+    listSheet(-1,nearList.length?[...nearList.map(itemButton),src]:[el('p',tx(['No hay artículos de Wikipedia cerca','No Wikipedia articles nearby','Não há artigos da Wikipédia por perto']))]);
   }catch(e){console.warn(e);$('msg').textContent=tx(['No se pudo cargar','Could not load','Não carregou'])}
 };
 function startMap(){
