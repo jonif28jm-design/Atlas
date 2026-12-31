@@ -79,7 +79,28 @@ const N={
 '484':[['27/12','El frente frío 15 trae lluvias y heladas','https://www.infobae.com/mexico/'],['27/12','México sube al séptimo lugar entre los exportadores mundiales','https://www.infobae.com/mexico/2026/12/27/mexico-septimo-exportador-mundial-la-tecnologia-impulsa-su-salto-en-2026/'],['17/12','El banco central mantuvo su tasa en 6,25%','https://www.solmexiconews.com/mexico-this-week-december-13-19-2026/']],
 '710':[['12/12','Sigue activa la comisión de juicio político por el caso Phala Phala','https://thesouthafricabrief.substack.com/p/the-week-that-was-7-11-december-2026'],['23/12','Una comisión parlamentaria propone revisar la ley policial','https://crispng.com/south-africa-evening-wrap-december-23-2026/'],['12/2026','Préstamo de 1.000 millones de dólares para mejorar trenes','https://za24.news/']]};
 const LB={"es": ["Capital", "Idiomas", "Moneda", "Países limítrofes", "Ninguno", "Fuente"], "en": ["Capital", "Languages", "Currency", "Bordering countries", "None", "Source"], "pt": ["Capital", "Idiomas", "Moeda", "Países vizinhos", "Nenhum", "Fonte"], "fr": ["Capitale", "Langues", "Monnaie", "Pays frontaliers", "Aucun", "Source"], "de": ["Hauptstadt", "Sprachen", "Währung", "Nachbarländer", "Keine", "Quelle"], "it": ["Capitale", "Lingue", "Valuta", "Paesi confinanti", "Nessuno", "Fonte"], "ru": ["Столица", "Языки", "Валюта", "Соседние страны", "Нет", "Источник"], "zh": ["首都", "语言", "货币", "接壤国家", "无", "来源"], "ja": ["首都", "言語", "通貨", "隣接国", "なし", "出典"], "ar": ["العاصمة", "اللغات", "العملة", "الدول المجاورة", "لا يوجد", "المصدر"], "hi": ["राजधानी", "भाषाएँ", "मुद्रा", "पड़ोसी देश", "कोई नहीं", "स्रोत"]};
-// Titulares automáticos (news.json lo genera news.py)
+// Titulares automáticos (news.json lo genera news.py), siempre en el idioma elegido
+const ALIAS={es:{'840':['EE. UU.','EE.UU.','EEUU','estadounidense*'],'076':['brasileñ*'],'032':['argentin*'],'152':['chilen*'],'484':['mexican*'],'826':['británic*'],'250':['frances*','francés'],'276':['alemán','aleman*'],'380':['italian*'],'643':['rus*'],'156':['chin*'],'858':['uruguay*'],'600':['paraguay*'],'068':['bolivian*'],'604':['peruan*'],'170':['colombian*'],'862':['venezolan*'],'724':['español*']},
+ en:{'840':['US','U.S.','American*'],'826':['UK','Britain','British'],'076':['Brazilian*'],'032':['Argentin*'],'643':['Russia*'],'156':['Chin*'],'250':['French'],'276':['German*'],'724':['Spanish']},
+ pt:{'840':['EUA','americano*'],'076':['brasileir*'],'032':['argentin*']}};
+const NEWS_TXT={es:['Titulares automáticos de medios que publican en tu idioma.','No encontramos noticias recientes de este país en tu idioma.'],en:['Automatic headlines from outlets that publish in your language.','No recent news about this country in your language.'],pt:['Manchetes automáticas de veículos que publicam no seu idioma.','Não encontramos notícias recentes deste país no seu idioma.'],fr:['Titres automatiques de médias publiant dans votre langue.','Aucune actualité récente sur ce pays dans votre langue.'],de:['Automatische Schlagzeilen von Medien in Ihrer Sprache.','Keine aktuellen Nachrichten über dieses Land in Ihrer Sprache.'],it:['Titoli automatici di testate che pubblicano nella tua lingua.','Nessuna notizia recente su questo paese nella tua lingua.'],ru:['Автоматические заголовки СМИ на вашем языке.','Нет свежих новостей об этой стране на вашем языке.'],zh:['自动汇总使用您所选语言的媒体标题。','没有找到使用您所选语言的该国最新新闻。'],ja:['選択した言語のメディアの見出しを自動表示しています。','選択した言語のこの国の最新ニュースはありません。'],ar:['عناوين تلقائية من وسائل إعلام تنشر بلغتك.','لا توجد أخبار حديثة عن هذا البلد بلغتك.'],hi:['आपकी भाषा के समाचार माध्यमों की स्वचालित सुर्खियाँ।','आपकी भाषा में इस देश की कोई हालिया खबर नहीं मिली।']};
+function mentions(name){
+  const esc=x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  if(['zh','ja','ar','hi'].includes(lang))return t=>t.includes(name);
+  let w=name,open=lang==='de';
+  if(w.endsWith('*')){w=w.slice(0,-1);open=true}
+  else if(lang==='ru'&&w.length>4){w=w.slice(0,-1);open=true}
+  const re=new RegExp('(?<![\\p{L}])'+esc(w)+(open?'':'(?![\\p{L}])'),w===w.toUpperCase()?'u':'iu');
+  return t=>re.test(t);
+}
+function newsFor(id){
+  const own=AUTO[id]?.lang===lang?AUTO[id].items:[];
+  const terms=ISO[id]?[nameOf({id,properties:{}}),...(ALIAS[lang]?.[id]||[])]:[];
+  const tests=(id===MLV?['Malvinas']:terms).map(mentions);
+  const hits=(AUTO._pool?.[lang]||[]).filter(x=>tests.some(f=>f(x[1])));
+  const seen=new Set;
+  return[...hits,...own].filter(x=>!seen.has(x[2])&&seen.add(x[2])).slice(0,8);
+}
 let AUTO={};
 const AUTO_NOTE={es:'Titulares automáticos, en el idioma original de cada medio.',en:'Automatic headlines, in each outlet’s original language.',pt:'Manchetes automáticas, no idioma original de cada veículo.',fr:'Titres automatiques, dans la langue d’origine de chaque média.',de:'Automatische Schlagzeilen in der Originalsprache des Mediums.',it:'Titoli automatici, nella lingua originale di ogni testata.'};
 fetch('news.json',{cache:'no-cache'}).then(r=>r.ok?r.json():{}).then(j=>{AUTO=j;if(sel)panel()}).catch(()=>{});
@@ -251,12 +272,38 @@ function loadCaps(l){
 }
 const capOf=id=>id===MLV?'Puerto Argentino':caps[lang]?.[id]||(INFO[id]?.capital||[]).join(', ');
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const ZONES=[['all',['🌍 Todo el mundo','🌍 Whole world','🌍 Mundo todo']],
+ ['South America',['Sudamérica','South America','América do Sul']],
+ ['North America',['Norte, Centroamérica y Caribe','North, Central America & Caribbean','América do Norte, Central e Caribe']],
+ ['Europe',['Europa','Europe','Europa']],['Africa',['África','Africa','África']],['Asia',['Asia','Asia','Ásia']],['Oceania',['Oceanía','Oceania','Oceania']]];
+const ROUND=10;let zone='all',used=new Set;
+const inZone=c=>zone==='all'||(zone==='North America'?c.region==='Americas'&&c.subregion!=='South America':zone==='South America'?c.subregion===zone:c.region===zone);
+let best={};try{const b=JSON.parse(localStorage.getItem('terraqiaStudy'));if(b&&typeof b==='object')best=b}catch(e){}
+function studySheet(title,nodes){
+  openSheet();studying=false;quiz=null;sel=null;spin=false;paintSel();draw();
+  $('sheet').hidden=false;document.querySelector('#sheet nav').style.display='none';$('msg').textContent='';
+  $('fav').hidden=true;$('name').textContent=title;$('body').replaceChildren(...nodes);$('sheet').scrollTop=0;size();
+}
+function studyMenu(){
+  studySheet(tx(['🎓 Estudiar','🎓 Study','🎓 Estudar']),[el('p',tx(['Elegí una zona. Cada ronda tiene 10 preguntas.','Pick a region. Each round has 10 questions.','Escolha uma região. Cada rodada tem 10 perguntas.'])),
+    ...ZONES.map(([id,name])=>{const b=el('button',tx(name)+(best[id]!=null?' · ★ '+best[id]+'/'+ROUND:''));b.style.cssText='display:block;width:100%;text-align:start;margin-top:8px';b.onclick=()=>startRound(id);return b})]);
+}
+function startRound(id){zone=id;score=0;asked=0;used=new Set;question()}
+function studyResult(){
+  const record=best[zone]==null||score>best[zone];
+  if(record){best[zone]=score;try{localStorage.setItem('terraqiaStudy',JSON.stringify(best))}catch(e){}}
+  const big=el('p',score+' / '+ROUND);big.style.cssText='font-size:32px;font-weight:700';
+  const again=el('button',tx(['Jugar otra vez','Play again','Jogar de novo'])),other=el('button',tx(['Cambiar de zona','Change region','Mudar de região']));
+  again.style.cssText=other.style.cssText='width:100%;margin-top:8px';again.onclick=()=>startRound(zone);other.onclick=studyMenu;
+  studySheet(tx(ZONES.find(z=>z[0]===zone)[1]),[big,el('p',record?tx(['¡Nuevo mejor puntaje!','New best score!','Novo recorde!']):tx(['Tu mejor: ','Your best: ','Seu melhor: '])+best[zone]+'/'+ROUND),again,other]);
+}
 async function question(){
   openSheet();
   await loadCaps(lang);
-  const pool=countries.filter(f=>{const c=INFO[f.id];return ISO[f.id]&&c&&c.independent&&c.capital?.[0]});
+  const pool=countries.filter(f=>{const c=INFO[f.id];return ISO[f.id]&&c&&c.independent&&c.capital?.[0]&&inZone(c)});
   if(pool.length<4){$('msg').textContent=tx(['Todavía cargando, probá en unos segundos','Still loading, try again shortly','Ainda carregando, tente em instantes']);return}
-  const four=shuffle([...pool]).slice(0,4),right=four[0],type=Math.floor(Math.random()*3);
+  const left=pool.filter(f=>!used.has(f.id)),right=shuffle(left.length?left:[...pool])[0];used.add(right.id);
+  const four=[right,...shuffle(pool.filter(f=>f!==right)).slice(0,3)],type=Math.floor(Math.random()*3);
   const label=f=>type===2?capOf(f.id):nameOf(f);
   quiz=type===0?right.id:null;studying=true;sel=type===0?right:null;spin=false;paintSel();sel=null;
   
@@ -274,7 +321,7 @@ async function question(){
     if(done)return;done=true;asked++;if(f===right)score++;else{b.style.background='#8c2f39';b.textContent='✗ '+label(f)}
     for(const[x,btn]of buttons)if(x===right){btn.style.background='#1f7a4a';btn.textContent='✓ '+label(right)}
     $('name').textContent=tx(['Puntaje: ','Score: ','Pontos: '])+score+'/'+asked;
-    const next=el('button',tx(['Siguiente →','Next →','Próxima →']));next.style.cssText='width:100%;margin-top:10px';next.onclick=question;$('body').append(next);next.scrollIntoView({block:'nearest'})};
+    const last=asked>=ROUND,next=el('button',last?tx(['Ver resultado →','See result →','Ver resultado →']):tx(['Siguiente →','Next →','Próxima →']));next.style.cssText='width:100%;margin-top:10px';next.onclick=last?studyResult:question;$('body').append(next);next.scrollIntoView({block:'nearest'})};
     return[f,b]});
   grid.append(...buttons.map(a=>a[1]));$('body').append(grid);size();draw();
   if(type===0)fly(right,3.5);else home();
@@ -475,10 +522,11 @@ function panel(){
     history_(b,sel.id);
     curiosities(b,sel.id);
   }else if(tab==='news'){
-    const auto=AUTO[sel.id],list=auto?auto.items:N[sel.id];
-    if(!list){b.append(el('p',t(20),'note'));return}
-    for(const[d,title,url]of list){const c=el('div','','news');c.lang=auto?auto.lang:'es';c.dir='ltr';c.append(el('small',d),el('p',title),link(new URL(url).hostname.replace('www.',''),url));b.append(c)}
-    b.append(el('p',auto?(AUTO_NOTE[lang]||AUTO_NOTE.en):t(19)+' '+t(18),'note'));
+    const found=newsFor(sel.id),manual=!found.length&&lang==='es'?N[sel.id]:null,list=found.length?found:manual;
+    const txt=NEWS_TXT[lang]||NEWS_TXT.en;
+    if(!list){b.append(el('p',txt[1],'note'));return}
+    for(const[d,title,url]of list){const c=el('div','','news');c.lang=lang;c.dir=lang==='ar'?'rtl':'ltr';c.append(el('small',d),el('p',title),link(new URL(url).hostname.replace('www.',''),url));b.append(c)}
+    b.append(el('p',manual?t(19):txt[0],'note'));
   }else{
     const km=sel.properties.km||Math.round(d3.geoArea(sel)*6371*6371),f=F[sel.id];
     const c=INFO[sel.id],l=LB[lang];
@@ -749,7 +797,7 @@ function select(f,move){
 const norm=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
 $('q').onchange=e=>{const v=norm(e.target.value);if(!v)return;const f=countries.find(f=>norm(nameOf(f))===v)||(v.length>2&&countries.find(f=>norm(nameOf(f)).includes(v)));e.target.blur();if(f)select(f,true);else searchPlace(e.target.value.trim())};
 $('close').onclick=()=>{const c=sel;nearList=[];select(null);if(c)home()};
-$('study').onclick=()=>{score=0;asked=0;question()};
+$('study').onclick=studyMenu;
 $('fav').onclick=toggleFav;
 $('cred').onclick=showCredits;
 $('cred').setAttribute('aria-label','Créditos y licencias');

@@ -27,10 +27,25 @@ FEEDS = {
     '858': ('es', ['https://www.montevideo.com.uy/anxml.aspx?58', 'https://ladiaria.com.uy/feeds/articulos/', 'https://www.elobservador.com.uy/rss/pages/home.xml']),
 }
 
+# medios internacionales que publican en cada idioma (además de los locales de arriba)
+MUNDO = {
+    'es': ['https://feeds.bbci.co.uk/mundo/rss.xml', 'https://rss.dw.com/rdf/rss-sp-all', 'https://www.france24.com/es/rss'],
+    'en': ['https://feeds.bbci.co.uk/news/world/rss.xml', 'https://rss.dw.com/rdf/rss-en-all', 'https://www.france24.com/en/rss'],
+    'pt': ['https://feeds.bbci.co.uk/portuguese/rss.xml', 'https://rss.dw.com/rdf/rss-br-all'],
+    'fr': ['https://www.france24.com/fr/rss', 'https://feeds.bbci.co.uk/afrique/rss.xml'],
+    'de': ['https://rss.dw.com/rdf/rss-de-all', 'https://www.tagesschau.de/ausland/index~rss2.xml'],
+    'it': ['https://www.ansa.it/sito/notizie/mondo/mondo_rss.xml'],
+    'ru': ['https://feeds.bbci.co.uk/russian/rss.xml', 'https://rss.dw.com/rdf/rss-ru-all'],
+    'zh': ['https://feeds.bbci.co.uk/zhongwen/simp/rss.xml', 'https://rss.dw.com/rdf/rss-chi-all'],
+    'ja': ['https://www.asahi.com/rss/asahi/international.rdf'],
+    'ar': ['https://feeds.bbci.co.uk/arabic/rss.xml', 'https://rss.dw.com/rdf/rss-ar-all'],
+    'hi': ['https://feeds.bbci.co.uk/hindi/rss.xml'],
+}
+
 # notas de relleno que no queremos como noticia destacada
 RELLENO = ('clima', 'pronóstico', 'horóscopo', 'quiniela', 'lotería', '/estados-unidos/', 'horoscopo', 'previsão do tempo', 'loteria')
 
-def parse(data):
+def parse(data, limit=5, stamps=False):
     items = []
     for node in ET.fromstring(data).iter():
         if node.tag.split('}')[-1] not in ('item', 'entry'):
@@ -52,8 +67,39 @@ def parse(data):
                 d = dt.datetime.fromisoformat(raw.replace('Z', '+00:00'))
             except ValueError:
                 d = None
-        items.append([d.strftime('%d/%m') if d else '', title, url])
-    return items[:5]
+        item = [d.strftime('%d/%m') if d else '', title, url]
+        if stamps:
+            if d and d.tzinfo is None:
+                d = d.replace(tzinfo=dt.timezone.utc)
+            item.append(d.timestamp() if d else 0)
+        items.append(item)
+    return items[:limit]
+
+def bajar(url, cache={}):
+    if url not in cache:
+        req = urllib.request.Request(url, headers={'User-Agent': 'TERRAQIA news reader'})
+        cache[url] = urllib.request.urlopen(req, timeout=30).read()
+    return cache[url]
+
+# todos los titulares recientes, agrupados por idioma: la app busca en ellos el nombre del país
+def pool(anterior):
+    res = {}
+    viejo = dt.datetime.now(dt.timezone.utc).timestamp() - 5 * 86400
+    for lang, mundo in MUNDO.items():
+        urls = [u for l, us in FEEDS.values() if l == lang for u in us] + mundo
+        vistos, items = set(), []
+        for url in urls:
+            try:
+                for it in parse(bajar(url), 40, True):
+                    if it[2] not in vistos and (not it[3] or it[3] > viejo):
+                        vistos.add(it[2])
+                        items.append(it)
+            except Exception as e:
+                print('FALLO', lang, url, e)
+        items.sort(key=lambda x: x[3], reverse=True)
+        res[lang] = [x[:3] for x in items[:400]] or anterior.get(lang, [])
+        print(lang, len(res[lang]), 'titulares')
+    return res
 
 def main():
     try:
@@ -65,8 +111,7 @@ def main():
     for code, (lang, urls) in FEEDS.items():
         for url in urls:
             try:
-                req = urllib.request.Request(url, headers={'User-Agent': 'TERRAQIA news reader'})
-                items = parse(urllib.request.urlopen(req, timeout=30).read())
+                items = parse(bajar(url))
                 if not items:
                     raise ValueError('sin titulares')
                 out[code] = {'lang': lang, 'items': items}
@@ -77,8 +122,9 @@ def main():
                 print('FALLO', code, url, e)
     if not ok:
         raise SystemExit('No se pudo leer ninguna fuente')
+    out['_pool'] = pool(out.get('_pool', {}))
     with open('news.json', 'w', encoding='utf-8') as f:
-        json.dump(out, f, ensure_ascii=False, indent=1)
+        json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
 
 if __name__ == '__main__':
     main()
