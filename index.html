@@ -401,6 +401,23 @@ async function loadEvents(){
     return pos?[{kind,pos,title:e.title,time:g.date,url:e.sources?.[0]?.url||e.link}]:[];
   });
 }
+function eventList(){
+  if(!map)return;
+  openSheet();studying=false;quiz=null;sel=null;spin=false;paintSel();draw();
+  $('sheet').hidden=false;document.querySelector('#sheet nav').style.display='none';
+  $('fav').hidden=true;$('name').textContent=tx(['Fenómenos','Events','Fenômenos']);
+  const c=map.getCenter(),all=quakes.map(q=>({q,km:d3.geoDistance(q.pos,[c.lng,c.lat])*6371})).sort((a,b)=>a.km-b.km);
+  const types=[[undefined,'🟠',['Sismos (24 h)','Quakes (24 h)','Sismos (24 h)']],...Object.entries(KIND).map(([k,v])=>[k,v[1],v[2]])];
+  const legend=el('p',types.map(([k,icon,name])=>icon+' '+tx(name)+': '+quakes.filter(q=>q.kind===k).length).join(' · '));
+  const warn=el('p',tx(['Lista mundial e incompleta: puede faltar una inundación local. No es un sistema de alerta.','Worldwide and incomplete list: local floods may be missing. Not a warning system.','Lista mundial e incompleta: pode faltar uma inundação local. Não é um sistema de alerta.']),'note');
+  const official=el('p','');official.append(link(tx(['Alertas oficiales de Argentina (SMN)','Official alerts for Argentina (SMN)','Alertas oficiais da Argentina (SMN)']),'https://www.smn.gob.ar/alertas'));
+  $('body').replaceChildren(legend,warn,official,el('p',tx(['Ordenados por cercanía al centro del mapa:','Sorted by distance from the map center:','Ordenados pela distância ao centro do mapa:']),'note'),...all.slice(0,30).map(({q,km})=>{
+    const k=KIND[q.kind],b=el('button',(k?k[1]+' '+tx(k[2]):'🟠 '+tx(['Sismo','Quake','Sismo'])+' M '+q.mag.toFixed(1))+' · '+new Intl.NumberFormat(lang,{maximumFractionDigits:0}).format(km)+' km');
+    b.style.cssText='display:block;width:100%;text-align:start;margin-bottom:6px;font-size:14px';
+    const s=el('small',k?q.title:q.place,'note');s.style.display='block';b.append(s);
+    b.onclick=()=>{map.flyTo({center:q.pos,zoom:5});quakeSheet(q)};return b}));
+  $('sheet').scrollTop=0;size();
+}
 function quakeSheet(q){
   openSheet();
   studying=false;quiz=null;sel=null;spin=false;paintSel();draw();
@@ -417,7 +434,7 @@ $('eq').onclick=async()=>{
   quakes=[...(eq.status==='fulfilled'?eq.value.features.map(f=>({pos:f.geometry.coordinates.slice(0,2),mag:f.properties.mag,place:f.properties.place,time:f.properties.time,url:f.properties.url})):[]),...(ev.status==='fulfilled'?ev.value:[])];
   if(eq.status==='rejected'&&ev.status==='rejected'){showQ=false;eqLabel();$('msg').textContent=tx(['No se pudieron cargar los fenómenos','Could not load events','Não foi possível carregar os fenômenos'])}
   else $('msg').textContent=(eq.status==='rejected'||ev.status==='rejected'?tx(['Faltan datos · ','Some data missing · ','Faltam dados · ']):'')+'🟠 '+tx(['sismo','quake','sismo'])+' · 🌀 · 🌋 · 🔥 · 🌊';
-  draw();
+  draw();if(showQ)eventList();
 };
 // Favoritos: se guardan en este teléfono
 let favs=[];
