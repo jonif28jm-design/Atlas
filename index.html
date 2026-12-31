@@ -109,6 +109,7 @@ function setLang(l){
 const CREDITS=[
  [['Mapa de calles','Street map','Mapa de ruas'],'OpenStreetMap','https://www.openstreetmap.org/copyright',['© colaboradores de OpenStreetMap (ODbL)','© OpenStreetMap contributors (ODbL)','© colaboradores do OpenStreetMap (ODbL)']],
  [['Estilo y teselas','Map tiles','Estilo e blocos do mapa'],'OpenFreeMap · OpenMapTiles','https://openfreemap.org',['Gratuito','Free','Gratuito']],
+ [['Clima','Weather','Clima'],'MET Norway','https://api.met.no/doc/License',['CC BY 4.0']],
  [['Búsqueda de lugares','Place search','Busca de lugares'],'Nominatim','https://operations.osmfoundation.org/policies/nominatim/',['© OpenStreetMap']],
  [['Imagen del planeta','Planet image','Imagem do planeta'],'NASA Blue Marble','https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/',['NASA Earth Observatory (Reto Stöckli)']],
  [['Mapa de fronteras','Country borders','Fronteiras'],'Natural Earth (world-atlas)','https://www.naturalearthdata.com/',['Dominio público','Public domain','Domínio público']],
@@ -476,9 +477,27 @@ const none={type:'FeatureCollection',features:[]};
 const col=features=>({type:'FeatureCollection',features});
 const point=(c,p)=>({type:'Feature',geometry:{type:'Point',coordinates:c},properties:p});
 let drawn=0;
+const rings=f=>f.geometry.type==='Polygon'?f.geometry.coordinates:f.geometry.coordinates.flat();
+function borderLines(list){
+  const lines=[];
+  for(const f of list)for(const ring of rings(f)){
+    let part=[ring[0]];
+    for(let i=1;i<ring.length;i++){const a=ring[i-1],b=ring[i];
+      if(Math.abs(b[0]-a[0])>180||(Math.abs(a[0])>179.9&&Math.abs(b[0])>179.9)){if(part.length>1)lines.push(part);part=[b]}else part.push(b)}
+    if(part.length>1)lines.push(part);
+  }
+  return{type:'Feature',properties:{},geometry:{type:'MultiLineString',coordinates:lines}};
+}
+// Para pintar un país que cruza el antimeridiano (la Antártida no, porque rodea el polo)
+function unwrap(f){
+  if(f.id==='010')return f;
+  const fix=ring=>{let prev=ring[0][0];return ring.map(([x,y])=>{while(x-prev>180)x-=360;while(prev-x>180)x+=360;prev=x;return[x,y]})};
+  const g=f.geometry;
+  return{type:'Feature',properties:{},geometry:{type:g.type,coordinates:g.type==='Polygon'?g.coordinates.map(fix):g.coordinates.map(p=>p.map(fix))}};
+}
 function draw(){
   if(!ready)return;
-  if(drawn!==countries.length){drawn=countries.length;map.getSource('borders').setData(col(countries))}
+  if(drawn!==countries.length){drawn=countries.length;map.getSource('borders').setData(borderLines(countries))}
   map.getSource('tiny').setData(col(tiny.map(f=>point(d3.geoCentroid(f),{id:f.id,on:sel?.id===f.id||quiz===f.id}))));
   map.getSource('quakes').setData(col(showQ?quakes.map((q,i)=>point(q.pos,{i,r:Math.max(5,(q.mag-3)*3)})):[]));
   // En modo estudio se ocultan los nombres para no regalar la respuesta
@@ -486,7 +505,7 @@ function draw(){
   map.getSource('near').setData(col(nearList.map((x,i)=>point(x.pos,{i}))));
 }
 let marked=null;
-function paintSel(){marked=sel;if(ready)map.getSource('sel').setData(marked?col([marked]):none)}
+function paintSel(){marked=sel;if(ready)map.getSource('sel').setData(marked?col([unwrap(marked)]):none)}
 const size=()=>map&&map.resize();
 function fly(f,z){
   if(!map)return;size();
@@ -505,12 +524,29 @@ function mapLang(){
 }
 // Ficha de ciudad o lugar (artículo de Wikipedia cercano al punto)
 let asked_=0;
+const SKY={clearsky:['☀️','Despejado','Clear','Céu limpo'],fair:['🌤️','Mayormente despejado','Fair','Poucas nuvens'],partlycloudy:['⛅','Parcialmente nublado','Partly cloudy','Parcialmente nublado'],cloudy:['☁️','Nublado','Cloudy','Nublado'],fog:['🌫️','Niebla','Fog','Neblina']};
+const sky=code=>{const k=String(code||'').split('_')[0],s=SKY[k]||(/thunder/.test(k)?['⛈️','Tormentas','Thunderstorms','Trovoadas']:/snow|sleet/.test(k)?['🌨️','Nieve o aguanieve','Snow or sleet','Neve']:/rain/.test(k)?['🌧️','Lluvia','Rain','Chuva']:['🌡️','','','']);return s[0]+' '+tx(s.slice(1))};
+function weather(lng,lat){
+  const box=el('div','');box.style.cssText='border-bottom:1px solid var(--line);padding:4px 0 10px;margin-bottom:10px';
+  getJSON('https://api.met.no/weatherapi/locationforecast/2.0/compact?lat='+lat.toFixed(3)+'&lon='+lng.toFixed(3)).then(j=>{
+    const series=j.properties.timeseries,until=Date.now()+864e5;
+    const now=series.filter(x=>Date.parse(x.time)<=Date.now()).pop()||series[0],day=series.filter(x=>Date.parse(x.time)>=Date.parse(now.time)&&Date.parse(x.time)<=until);
+    const d=now.data.instant.details,temps=day.map(x=>x.data.instant.details.air_temperature),n=v=>Math.round(v);
+    const rain=day.reduce((sum,x)=>sum+(x.data.next_1_hours?.details?.precipitation_amount||0),0);
+    const big=el('p',sky((now.data.next_1_hours||now.data.next_6_hours)?.summary?.symbol_code)+' · '+n(d.air_temperature)+' °C');big.style.cssText='font-size:19px;font-weight:700';
+    const src=el('p',tx(['Pronóstico: ','Forecast: ','Previsão: ']),'note');src.append(link('MET Norway','https://api.met.no/doc/License'),' · CC BY 4.0');
+    box.replaceChildren(big,
+      el('p',tx(['Próximas 24 h: ','Next 24 h: ','Próximas 24 h: '])+n(Math.min(...temps))+' / '+n(Math.max(...temps))+' °C · '+tx(['lluvia ','rain ','chuva '])+new Intl.NumberFormat(lang,{maximumFractionDigits:1}).format(rain)+' mm'),
+      el('p',tx(['Viento ','Wind ','Vento '])+n(d.wind_speed*3.6)+' km/h · '+tx(['humedad ','humidity ','umidade '])+n(d.relative_humidity)+' %'),src);
+  }).catch(e=>{console.warn(e);box.replaceChildren(el('p',tx(['No se pudo cargar el clima','Weather unavailable','Clima indisponível']),'note'))});
+  return box;
+}
 async function placeSheet(name,kind,lng,lat,pageid){
   const id=++asked_;openSheet();studying=false;quiz=null;sel=null;spin=false;paintSel();draw();
   $('sheet').hidden=false;document.querySelector('#sheet nav').style.display='none';$('msg').textContent='';
   $('fav').hidden=true;$('name').textContent=name;
-  const wait=el('p',tx(['Buscando…','Searching…','Buscando…']));$('body').replaceChildren(wait);size();
-  const show=(...n)=>{if(id===asked_&&wait.isConnected)$('body').replaceChildren(...n)};
+  const wait=el('p',tx(['Buscando…','Searching…','Buscando…']));const meteo=weather(lng,lat);$('body').replaceChildren(meteo,wait);size();
+  const show=(...n)=>{if(id===asked_&&wait.isConnected)$('body').replaceChildren(meteo,...n)};
   try{
     const km={city:40,town:25,village:15,suburb:8,neighbourhood:5,quarter:5,hamlet:8}[kind];
     const q=km?`${name} nearcoord:${km}km,${lat.toFixed(4)},${lng.toFixed(4)}`:name;
