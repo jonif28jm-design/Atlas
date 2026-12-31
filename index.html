@@ -23,7 +23,7 @@ button,input,select{font:inherit;color:inherit;background:var(--panel);border:1p
 <style>#sheet nav{gap:4px}#sheet nav button{font-size:13px;padding:9px 2px;min-width:0}</style>
 <style>
 #stage{background-image:radial-gradient(1px 1px at 20% 30%,#fff9,transparent),radial-gradient(1px 1px at 70% 15%,#fff7,transparent),radial-gradient(1.5px 1.5px at 85% 60%,#bfe3ff99,transparent),radial-gradient(1px 1px at 35% 80%,#fff6,transparent),radial-gradient(1px 1px at 55% 50%,#fff5,transparent),radial-gradient(1px 1px at 10% 65%,#fff8,transparent);background-size:230px 230px}
-.search input,#favs button,#study,#eq{border-radius:999px}
+.search input,#favs button,#study,#eq,#names,#near{border-radius:999px}
 .search input{padding-inline:18px;box-shadow:0 0 18px #4cc3ff22}
 #sheet{border-top:1px solid #4cc3ff55;box-shadow:0 -8px 30px #0008}
 #sheet.min nav,#sheet.min #body{display:none!important}
@@ -38,7 +38,7 @@ button,input,select{font:inherit;color:inherit;background:var(--panel);border:1p
 <style>#credits{margin:auto;width:min(92vw,460px);max-height:80dvh;overflow:auto;padding:18px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px}#credits::backdrop{background:#000a}#credits h2{font-size:20px}#credits div{padding:8px 0;border-bottom:1px solid var(--line)}#credits a{color:var(--acc)}#credits small{display:block;color:var(--mute)}#credits>button{margin-top:14px;width:100%}</style>
 <div class="search"><input id="q" list="list" autocomplete="off"><datalist id="list"></datalist></div>
 <div id="favs" style="display:flex;gap:6px;overflow-x:auto;padding:8px 14px 0;flex-shrink:0"></div>
-<main id="stage"><div id="map" style="position:absolute;inset:0"></div><button id="study" style="position:absolute;top:8px;inset-inline-start:14px;z-index:1;font-size:14px"></button><button id="eq" aria-pressed="false" style="position:absolute;top:8px;inset-inline-end:14px;z-index:1;font-size:14px"></button><div id="msg"></div></main>
+<main id="stage"><div id="map" style="position:absolute;inset:0"></div><button id="study" style="position:absolute;top:8px;inset-inline-start:14px;z-index:1;font-size:14px"></button><button id="eq" aria-pressed="false" style="position:absolute;top:8px;inset-inline-end:14px;z-index:1;font-size:14px"></button><button id="names" style="position:absolute;top:52px;inset-inline-start:14px;z-index:1;font-size:14px"></button><button id="near" style="position:absolute;top:52px;inset-inline-end:14px;z-index:1;font-size:14px"></button><div id="msg"></div></main>
 <style>#sheet{background:var(--panel);border-radius:20px 20px 0 0;padding:14px 16px;max-height:48%;overflow:auto}#sheet[hidden]{display:none}.top{display:flex;justify-content:space-between;align-items:center;gap:8px}h1{font-size:24px}nav{display:flex;gap:6px;margin:10px 0}nav button{flex:1;background:none}nav button[aria-selected=true]{background:var(--acc);color:#04111f;border-color:var(--acc);font-weight:600}.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.row span:last-child{color:var(--mute);text-align:end}.news{padding:8px 0;border-bottom:1px solid var(--line)}.news small{color:var(--mute)}.news a{margin-top:2px;font-size:13px}.note{color:var(--mute);font-size:13px;margin-top:10px}a{color:var(--acc);display:inline-block;margin-top:12px}</style>
 <section id="sheet" hidden>
 <button id="grip" aria-label="Minimizar" style="display:block;margin:-8px auto 6px;width:60px;height:22px;padding:0;border:0;background:none;color:var(--mute)">▼</button>
@@ -103,7 +103,7 @@ function setLang(l){
   $('msg').textContent=state==='load'?t(16):state==='error'?t(17):t(2);
   document.querySelectorAll('nav button').forEach((b,i)=>b.textContent=i<3?t(3+i):tx([['Historia','History','História'],['Lugares','Places','Lugares'],['Enciclopedia','Encyclopedia','Enciclopédia']][i-3]));
   $('list').replaceChildren(...countries.map(nameOf).sort((a,b)=>a.localeCompare(b,l)).map(n=>new Option(n)));
-  mapLang();panel();
+  mapButtons();mapLang();panel();
 }
 // Pantalla de créditos y licencias
 const CREDITS=[
@@ -470,7 +470,8 @@ function panel(){
   }
 }
 // Mapa: globo de MapLibre con satélite de la NASA de lejos y calles de cerca
-let map=null,ready=false,studying=false;
+let map=null,ready=false,studying=false,showNames=true,nearList=[];
+try{showNames=localStorage.getItem('terraqiaNames')!=='0'}catch(e){}
 const none={type:'FeatureCollection',features:[]};
 const col=features=>({type:'FeatureCollection',features});
 const point=(c,p)=>({type:'Feature',geometry:{type:'Point',coordinates:c},properties:p});
@@ -481,7 +482,8 @@ function draw(){
   map.getSource('tiny').setData(col(tiny.map(f=>point(d3.geoCentroid(f),{id:f.id,on:sel?.id===f.id||quiz===f.id}))));
   map.getSource('quakes').setData(col(showQ?quakes.map((q,i)=>point(q.pos,{i,r:Math.max(5,(q.mag-3)*3)})):[]));
   // En modo estudio se ocultan los nombres para no regalar la respuesta
-  for(const l of map.getStyle().layers)if(l.type==='symbol')map.setLayoutProperty(l.id,'visibility',studying?'none':'visible');
+  for(const l of map.getStyle().layers)if(l.type==='symbol')map.setLayoutProperty(l.id,'visibility',studying||!showNames?'none':'visible');
+  map.getSource('near').setData(col(nearList.map((x,i)=>point(x.pos,{i}))));
 }
 let marked=null;
 function paintSel(){marked=sel;if(ready)map.getSource('sel').setData(marked?col([marked]):none)}
@@ -503,7 +505,7 @@ function mapLang(){
 }
 // Ficha de ciudad o lugar (artículo de Wikipedia cercano al punto)
 let asked_=0;
-async function placeSheet(name,kind,lng,lat){
+async function placeSheet(name,kind,lng,lat,pageid){
   const id=++asked_;openSheet();studying=false;quiz=null;sel=null;spin=false;paintSel();draw();
   $('sheet').hidden=false;document.querySelector('#sheet nav').style.display='none';$('msg').textContent='';
   $('fav').hidden=true;$('name').textContent=name;
@@ -512,7 +514,7 @@ async function placeSheet(name,kind,lng,lat){
   try{
     const km={city:40,town:25,village:15,suburb:8,neighbourhood:5,quarter:5,hamlet:8}[kind];
     const q=km?`${name} nearcoord:${km}km,${lat.toFixed(4)},${lng.toFixed(4)}`:name;
-    const j=await getJSON(`https://${lang}.wikipedia.org/w/api.php?`+new URLSearchParams({action:'query',format:'json',origin:'*',generator:'search',gsrsearch:q,gsrlimit:1,prop:'extracts|info',exintro:1,explaintext:1,exsentences:4,inprop:'url'}));
+    const j=await getJSON(`https://${lang}.wikipedia.org/w/api.php?`+new URLSearchParams({action:'query',format:'json',origin:'*',...(pageid?{pageids:pageid}:{generator:'search',gsrsearch:q,gsrlimit:1}),prop:'extracts|info',exintro:1,explaintext:1,exsentences:4,inprop:'url'}));
     const page=Object.values(j.query?.pages||{})[0];
     if(!page?.extract)return show(el('p',tx(['No encontramos un artículo para este lugar.','No article found for this place.','Não encontramos um artigo para este lugar.'])));
     const src=el('p','CC BY-SA · ','note');src.append(link('Wikipedia',page.fullurl));
@@ -551,6 +553,8 @@ function tap(e){
   const quake=map.queryRenderedFeatures(near,{layers:['quakes']})[0];
   if(quake)return quakeSheet(quakes[quake.properties.i]);
   if(studying)return;
+  const dot=map.queryRenderedFeatures(near,{layers:['near']})[0];
+  if(dot)return openNear(nearList[dot.properties.i]);
   const small=map.queryRenderedFeatures(near,{layers:['tiny']})[0];
   if(small)return select(countries.find(f=>f.id===small.properties.id));
   const ll=[e.lngLat.lng,e.lngLat.lat];
@@ -562,6 +566,30 @@ function tap(e){
   // De lejos, o sobre el nombre del país, se abre la ficha del país
   if(label||map.getZoom()<6){const f=countries.find(f=>d3.geoContains(f,ll));if(f)select(f)}
 }
+// Lugares con artículo de Wikipedia a menos de 10 km del centro del mapa
+function mapButtons(){
+  $('names').textContent=(showNames?'● ':'○ ')+tx(['Nombres','Names','Nomes']);$('names').setAttribute('aria-pressed',showNames);
+  $('near').textContent=tx(['📍 Cerca de acá','📍 Around here','📍 Perto daqui']);
+}
+$('names').onclick=()=>{showNames=!showNames;try{localStorage.setItem('terraqiaNames',showNames?'1':'0')}catch(e){}mapButtons();draw()};
+const openNear=x=>{map.flyTo({center:x.pos,zoom:Math.max(map.getZoom(),15)});placeSheet(x.title,null,x.pos[0],x.pos[1],x.id)};
+$('near').onclick=async()=>{
+  if(!map)return;spin=false;
+  if(map.getZoom()<8){$('msg').textContent=tx(['Acercá el mapa a una ciudad y volvé a tocar','Zoom in to a city and tap again','Aproxime o mapa de uma cidade e toque de novo']);return}
+  const c=map.getCenter().wrap(),mine=++asked_;$('msg').textContent=tx(['Buscando…','Searching…','Buscando…']);
+  try{
+    const j=await getJSON(`https://${lang}.wikipedia.org/w/api.php?`+new URLSearchParams({action:'query',format:'json',origin:'*',generator:'geosearch',ggscoord:c.lat.toFixed(5)+'|'+c.lng.toFixed(5),ggsradius:10000,ggslimit:20,prop:'coordinates|description',colimit:'max'}));
+    if(mine!==asked_)return;
+    nearList=Object.values(j.query?.pages||{}).filter(p=>p.coordinates).map(p=>{const pos=[p.coordinates[0].lon,p.coordinates[0].lat];return{id:p.pageid,title:p.title,text:p.description||'',pos,km:d3.geoDistance(pos,[c.lng,c.lat])*6371}}).sort((a,b)=>a.km-b.km);
+    if(!nearList.length){$('msg').textContent=tx(['No hay artículos de Wikipedia cerca','No Wikipedia articles nearby','Não há artigos da Wikipédia por perto']);draw();return}
+    openSheet();studying=false;quiz=null;sel=null;paintSel();draw();
+    $('sheet').hidden=false;document.querySelector('#sheet nav').style.display='none';$('msg').textContent='';
+    $('fav').hidden=true;$('name').textContent=tx(['Cerca de acá','Around here','Perto daqui']);
+    const src=el('p',tx(['Fuente: ','Source: ','Fonte: ']),'note');src.append(link('Wikipedia','https://'+lang+'.wikipedia.org'));
+    $('body').replaceChildren(...nearList.map(x=>{const b=el('button',x.title+' · '+new Intl.NumberFormat(lang,{maximumFractionDigits:1}).format(x.km)+' km');b.style.cssText='display:block;width:100%;text-align:start;margin-bottom:6px;font-size:14px';
+      if(x.text){const s=el('small',x.text,'note');s.style.display='block';b.append(s)}b.onclick=()=>openNear(x);return b}),src);size();
+  }catch(e){console.warn(e);$('msg').textContent=tx(['No se pudo cargar','Could not load','Não carregou'])}
+};
 function startMap(){
   if(!window.maplibregl){$('msg').textContent=t(17);return}
   map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:[-64,-25],zoom:1.3,attributionControl:{compact:true}});
@@ -572,11 +600,12 @@ function startMap(){
     map.addSource('nasa',{type:'raster',tileSize:256,maxzoom:8,attribution:'NASA GIBS',
       tiles:['https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg']});
     map.addLayer({id:'nasa',type:'raster',source:'nasa',maxzoom:7,paint:{'raster-opacity':['interpolate',['linear'],['zoom'],4,1,6.5,0]}},top);
-    for(const id of['borders','sel','tiny','quakes'])map.addSource(id,{type:'geojson',data:none});
+    for(const id of['borders','sel','tiny','quakes','near'])map.addSource(id,{type:'geojson',data:none});
     map.addLayer({id:'borders',type:'line',source:'borders',maxzoom:6,paint:{'line-color':'#fff','line-opacity':.7,'line-width':.7}},top);
     map.addLayer({id:'sel',type:'fill',source:'sel',paint:{'fill-color':'#ffc857','fill-opacity':['interpolate',['linear'],['zoom'],3,.7,6,.3,9,0]}},top);
     map.addLayer({id:'tiny',type:'circle',source:'tiny',maxzoom:7,paint:{'circle-radius':['case',['get','on'],6,3],'circle-color':['case',['get','on'],'#ffc857','#fff']}});
     map.addLayer({id:'quakes',type:'circle',source:'quakes',paint:{'circle-radius':['get','r'],'circle-color':'#ff6e46','circle-opacity':.75,'circle-stroke-color':'#fff','circle-stroke-width':1}});
+    map.addLayer({id:'near',type:'circle',source:'near',paint:{'circle-radius':8,'circle-color':'#4cc3ff','circle-stroke-color':'#fff','circle-stroke-width':2}});
     ready=true;drawn=0;mapLang();draw();paintSel();
   });
   map.on('click',tap);
@@ -594,7 +623,7 @@ function select(f,move){
 }
 const norm=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
 $('q').onchange=e=>{const v=norm(e.target.value);if(!v)return;const f=countries.find(f=>norm(nameOf(f))===v)||(v.length>2&&countries.find(f=>norm(nameOf(f)).includes(v)));e.target.blur();if(f)select(f,true);else searchPlace(e.target.value.trim())};
-$('close').onclick=()=>{select(null);home()};
+$('close').onclick=()=>{const c=sel;nearList=[];select(null);if(c)home()};
 $('study').onclick=()=>{score=0;asked=0;question()};
 $('fav').onclick=toggleFav;
 $('cred').onclick=showCredits;
