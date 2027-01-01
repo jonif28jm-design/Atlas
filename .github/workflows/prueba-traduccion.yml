@@ -1,0 +1,48 @@
+name: Prueba traducción
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  prueba:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install argostranslate
+      - run: |
+          cat > /tmp/prueba.py <<'FIN'
+          import html, time, urllib.request, xml.etree.ElementTree as ET
+          import argostranslate.package as pkg, argostranslate.translate as tr
+
+          FEEDS = ['https://www.premiumtimesng.com/feed', 'https://punchng.com/feed/',
+                   'https://guardian.ng/feed/', 'https://www.vanguardngr.com/feed/']
+          titulos, fallas = [], []
+          for url in FEEDS:
+              try:
+                  req = urllib.request.Request(url, headers={'User-Agent': 'TERRAQIA news reader'})
+                  items = ET.fromstring(urllib.request.urlopen(req, timeout=30).read()).findall('.//item')[:4]
+                  titulos += [(url.split('/')[2], html.unescape(i.findtext('title', '').strip())) for i in items]
+              except Exception as e:
+                  fallas.append(f'{url}: {e}')
+
+          inicio = time.time()
+          pkg.update_package_index()
+          modelo = next(p for p in pkg.get_available_packages() if p.from_code == 'en' and p.to_code == 'es')
+          pkg.install_from_path(modelo.download())
+          out = ['# Prueba de traducción inglés → español', '']
+          for medio, t in titulos:
+              out += [f'- **{medio}**', f'  - Original: {t}', f'  - Español: {tr.translate(t, "en", "es")}']
+          out += ['', f'Modelo {modelo.package_version}. Tiempo: {int(time.time() - inicio)} s', '', '## Medios que fallaron'] + (fallas or ['Ninguno'])
+          inst = next(p for p in pkg.get_installed_packages() if p.from_code == 'en' and p.to_code == 'es')
+          readme = inst.package_path / 'README.md'
+          out += ['', '## Licencia declarada del modelo', readme.read_text() if readme.exists() else 'El paquete no trae README']
+          open('prueba-traduccion.md', 'w').write('\n'.join(out))
+          FIN
+          python3 /tmp/prueba.py
+      - run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add prueba-traduccion.md
+          git commit -m "Resultado de la prueba de traducción"
+          git pull --rebase
+          git push
