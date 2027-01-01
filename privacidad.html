@@ -24,4 +24,8 @@ if(t){
   [1,2,3,4,5,6,7,8,9,10].forEach((k,i)=>{const e=i===9?els[i].querySelector('a'):els[i];e.textContent=t[k]});
 }
 </script>
+<script>
+const W={es:'Mientras escribís en el buscador, Wikipedia recibe el texto para mostrarte sugerencias.',en:'While you type in the search box, Wikipedia receives the text to show suggestions.',pt:'Enquanto você digita na busca, a Wikipedia recebe o texto para mostrar sugestões.',fr:'Pendant la saisie dans la recherche, Wikipedia reçoit le texte pour proposer des suggestions.',de:'Während du in die Suche tippst, erhält Wikipedia den Text, um Vorschläge anzuzeigen.',it:'Mentre scrivi nella ricerca, Wikipedia riceve il testo per mostrare suggerimenti.',ru:'Когда вы вводите запрос, Wikipedia получает текст, чтобы показать подсказки.',zh:'在搜索框中输入时，Wikipedia 会接收文字以显示建议。',ja:'検索欄に入力すると、候補を表示するために Wikipedia がその文字列を受け取ります。',ar:'أثناء الكتابة في البحث، تتلقى ويكيبيديا النص لعرض الاقتراحات.',hi:'खोज में टाइप करते समय, सुझाव दिखाने के लिए विकिपीडिया को पाठ मिलता है।'};
+[...document.querySelectorAll('p')].find(p=>p.textContent.includes('Nominatim'))?.append(' '+(W[document.documentElement.lang]||W.es));
+</script>
 </html>

@@ -32,11 +32,11 @@ button,input,select{font:inherit;color:inherit;background:var(--panel);border:1p
 <style>#map .maplibregl-popup,#map{color:#111}#msg{bottom:30px!important;z-index:1;text-shadow:0 0 4px #000,0 0 4px #000}</style>
 </head>
 <body>
-<style>header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px}header b{letter-spacing:.25em}.search{padding:0 14px}.search input{width:100%}#stage{flex:1;min-height:0;position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#msg{position:absolute;bottom:6px;width:100%;text-align:center;color:var(--mute);font-size:14px;pointer-events:none;padding:0 14px}</style>
+<style>#q+#sug{position:absolute;left:14px;right:14px;top:100%;z-index:30;margin-top:4px;max-height:45dvh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 24px #0009}.search{position:relative}#sug button{display:block;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;color:var(--text);padding:10px 14px;font-size:15px}#sug button small{display:block;opacity:.65;font-size:12px}header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px}header b{letter-spacing:.25em}.search{padding:0 14px}.search input{width:100%}#stage{flex:1;min-height:0;position:relative}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#msg{position:absolute;bottom:6px;width:100%;text-align:center;color:var(--mute);font-size:14px;pointer-events:none;padding:0 14px}</style>
 <header><span style="display:flex;align-items:center;gap:8px"><img src="logo.png" alt="" width="34" height="34" style="border-radius:8px"><b>TERRAQIA</b></span><span style="display:flex;gap:6px"><button id="cred">ⓘ</button><select id="lang" aria-label="Language"></select></span></header>
 <dialog id="credits"></dialog>
 <style>#credits{margin:auto;width:min(92vw,460px);max-height:80dvh;overflow:auto;padding:18px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px}#credits::backdrop{background:#000a}#credits h2{font-size:20px}#credits div{padding:8px 0;border-bottom:1px solid var(--line)}#credits a{color:var(--acc)}#credits small{display:block;color:var(--mute)}#credits>button{margin-top:14px;width:100%}</style>
-<div class="search"><input id="q" list="list" autocomplete="off"><datalist id="list"></datalist></div>
+<div class="search"><input id="q" autocomplete="off" enterkeyhint="search"><div id="sug" hidden></div></div>
 <div id="favs" style="display:flex;gap:6px;overflow-x:auto;padding:8px 14px 0;flex-shrink:0"></div>
 <main id="stage"><div id="map" style="position:absolute;inset:0"></div><button id="study" style="position:absolute;top:8px;inset-inline-start:14px;z-index:1;font-size:14px"></button><button id="eq" aria-pressed="false" style="position:absolute;top:8px;inset-inline-end:14px;z-index:1;font-size:14px"></button><button id="names" style="position:absolute;top:52px;inset-inline-start:14px;z-index:1;font-size:14px"></button><button id="near" style="position:absolute;top:52px;inset-inline-end:14px;z-index:1;font-size:14px"></button><div id="msg"></div></main>
 <style>#sheet{background:var(--panel);border-radius:20px 20px 0 0;padding:14px 16px;max-height:48%;overflow:auto}#sheet[hidden]{display:none}.top{display:flex;justify-content:space-between;align-items:center;gap:8px}h1{font-size:24px}nav{display:flex;gap:6px;margin:10px 0}nav button{flex:1;background:none}nav button[aria-selected=true]{background:var(--acc);color:#04111f;border-color:var(--acc);font-weight:600}.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.row span:last-child{color:var(--mute);text-align:end}.news{padding:8px 0;border-bottom:1px solid var(--line)}.news small{color:var(--mute)}.news a{margin-top:2px;font-size:13px}.note{color:var(--mute);font-size:13px;margin-top:10px}a{color:var(--acc);display:inline-block;margin-top:12px}</style>
@@ -123,7 +123,7 @@ function setLang(l){
   $('q').placeholder=t(1);$('q').value='';eqLabel();$('study').textContent=tx(['🎓 Estudiar','🎓 Study','🎓 Estudar']);paintFavs();
   $('msg').textContent=state==='load'?t(16):state==='error'?t(17):t(2);
   document.querySelectorAll('nav button').forEach((b,i)=>b.textContent=i<3?t(3+i):tx([['Historia','History','História'],['Lugares','Places','Lugares'],['Enciclopedia','Encyclopedia','Enciclopédia']][i-3]));
-  $('list').replaceChildren(...countries.map(nameOf).sort((a,b)=>a.localeCompare(b,l)).map(n=>new Option(n)));
+  hideSug();
   mapButtons();mapLang();panel();
 }
 // Pantalla de créditos y licencias
@@ -798,7 +798,47 @@ function select(f,move){
   if(f&&move)fly(f);
 }
 const norm=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
-$('q').onchange=e=>{const v=norm(e.target.value);if(!v)return;const f=countries.find(f=>norm(nameOf(f))===v)||(v.length>2&&countries.find(f=>norm(nameOf(f)).includes(v)));e.target.blur();if(f)select(f,true);else searchPlace(e.target.value.trim())};
+let sugTimer,sugAsk=0;
+const sugCache={};
+function hideSug(){clearTimeout(sugTimer);sugAsk++;const b=$('sug');if(b){b.hidden=true;b.replaceChildren()}}
+const choose=fn=>()=>{hideSug();$('q').value='';$('q').blur();fn()};
+function sugRow(title,sub,fn){const b=el('button',title);b.type='button';if(sub)b.append(el('small',sub));b.onclick=choose(fn);return b}
+function goPlace(p){
+  const{lat,lon}=p.coordinates[0];
+  placeSheet(p.title,null,lon,lat,p.pageid);
+  if(map)map.flyTo({center:[lon,lat],zoom:11});
+}
+function submitSearch(){
+  const text=$('q').value.trim(),v=norm(text);if(!v)return;hideSug();$('q').blur();
+  const f=countries.find(f=>norm(nameOf(f))===v);if(f)select(f,true);else searchPlace(text);
+}
+async function suggest(){
+  const text=$('q').value.trim(),v=norm(text),ask=++sugAsk,box=$('sug');
+  if(v.length<2)return hideSug();
+  const names=countries.map(f=>[f,norm(nameOf(f))]);
+  const hits=[...names.filter(x=>x[1].startsWith(v)),...names.filter(x=>!x[1].startsWith(v)&&v.length>2&&x[1].includes(v))].slice(0,4);
+  const show=places=>{
+    const skip=new Set(hits.map(x=>x[1]));
+    box.replaceChildren(
+      ...hits.map(([f])=>sugRow(nameOf(f),'',()=>select(f,true))),
+      ...places.filter(p=>!skip.has(norm(p.title))).slice(0,6).map(p=>sugRow(p.title,p.description,()=>goPlace(p))),
+      sugRow('🔎 '+text,tx(['Buscar en el mapa','Search the map','Buscar no mapa']),()=>searchPlace(text)));
+    box.hidden=false;
+  };
+  const k=lang+'|'+v;
+  if(sugCache[k]||v.length<3)return show(sugCache[k]||[]);
+  show([]);
+  try{
+    const j=await getJSON(`https://${lang}.wikipedia.org/w/api.php?`+new URLSearchParams({action:'query',format:'json',origin:'*',generator:'prefixsearch',gpssearch:text,gpslimit:20,prop:'coordinates|description',colimit:'max'}));
+    sugCache[k]=Object.values(j.query?.pages||{}).filter(p=>p.coordinates).sort((a,b)=>a.index-b.index);
+    if(ask===sugAsk)show(sugCache[k]);
+  }catch(e){console.warn(e)}
+}
+$('q').oninput=()=>{clearTimeout(sugTimer);sugAsk++;sugTimer=setTimeout(suggest,350)};
+$('q').onfocus=()=>{if($('q').value.trim())suggest()};
+$('q').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submitSearch()}else if(e.key==='Escape')hideSug()};
+$('sug').onpointerdown=e=>{if(e.pointerType==='mouse')e.preventDefault()};
+document.addEventListener('click',e=>{if(!e.target.closest('.search'))hideSug()});
 $('close').onclick=()=>{const c=sel;nearList=[];select(null);if(c)home()};
 $('study').onclick=studyMenu;
 $('fav').onclick=toggleFav;
