@@ -94,7 +94,7 @@ function mentions(name){
   return t=>re.test(t);
 }
 function newsFor(id){
-  const own=AUTO[id]?.lang===lang?AUTO[id].items:[];
+  const own=AUTO[id]?.lang===lang?AUTO[id].items:(AUTO[id]?.[lang]||[]).map(x=>[x[0],x[1],x[2],true]);
   const terms=ISO[id]?[nameOf({id,properties:{}}),...(ALIAS[lang]?.[id]||[])]:[];
   const tests=(id===MLV?['Malvinas']:terms).map(mentions);
   const hits=(AUTO._pool?.[lang]||[]).filter(x=>tests.some(f=>f(x[1])));
@@ -130,6 +130,7 @@ function setLang(l){
 const CREDITS=[
  [['Mapa de calles','Street map','Mapa de ruas'],'OpenStreetMap','https://www.openstreetmap.org/copyright',['© colaboradores de OpenStreetMap (ODbL)','© OpenStreetMap contributors (ODbL)','© colaboradores do OpenStreetMap (ODbL)']],
  [['Estilo y teselas','Map tiles','Estilo e blocos do mapa'],'OpenFreeMap · OpenMapTiles','https://openfreemap.org',['Gratuito','Free','Gratuito']],
+ [['Traducción de titulares','Headline translation','Tradução das manchetes'],'Argos Translate · OPUS','https://github.com/argosopentech/argos-translate',['Traducción automática; puede tener errores','Machine translation; may contain errors','Tradução automática; pode conter erros']],
  [['Fenómenos naturales','Natural events','Fenômenos naturais'],'NASA EONET','https://eonet.gsfc.nasa.gov',['NASA']],
  [['Clima','Weather','Clima'],'MET Norway','https://api.met.no/doc/License',['CC BY 4.0']],
  [['Búsqueda de lugares','Place search','Busca de lugares'],'Nominatim','https://operations.osmfoundation.org/policies/nominatim/',['© OpenStreetMap']],
@@ -527,7 +528,7 @@ function panel(){
     const found=newsFor(sel.id),manual=!found.length&&lang==='es'?N[sel.id]:null,list=found.length?found:manual;
     const txt=NEWS_TXT[lang]||NEWS_TXT.en;
     if(!list){b.append(el('p',txt[1],'note'));return}
-    for(const[d,title,url]of list){const c=el('div','','news');c.lang=lang;c.dir=lang==='ar'?'rtl':'ltr';c.append(el('small',d),el('p',title),link(new URL(url).hostname.replace('www.',''),url));b.append(c)}
+    for(const[d,title,url,auto]of list){const c=el('div','','news');c.lang=lang;c.dir=lang==='ar'?'rtl':'ltr';c.append(el('small',auto?d+' · Traducción automática':d),el('p',title),link(new URL(url).hostname.replace('www.',''),url));b.append(c)}
     b.append(el('p',manual?t(19):txt[0],'note'));
   }else{
     const km=sel.properties.km||Math.round(d3.geoArea(sel)*6371*6371),f=F[sel.id];

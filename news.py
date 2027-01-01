@@ -1,10 +1,11 @@
 # Lee los RSS de cada país y guarda los titulares en news.json
-import json, html, urllib.request, datetime as dt
+import io, json, html, pathlib, subprocess, sys, zipfile, urllib.request, datetime as dt
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 
 # código de país: (idioma, fuentes en orden de preferencia)
 FEEDS = {
+    '566': ('en', ['https://punchng.com/feed/', 'https://www.vanguardngr.com/feed/']),
     '032': ('es', ['https://tn.com.ar/rss.xml', 'https://www.lanacion.com.ar/arc/outboundfeeds/rss/?outputType=xml']),
     '076': ('pt', ['https://g1.globo.com/rss/g1/']),
     '484': ('es', ['https://www.reforma.com/rss/portada.xml', 'https://www.jornada.com.mx/rss/edicion.xml']),
@@ -101,6 +102,56 @@ def pool(anterior):
         print(lang, len(res[lang]), 'titulares')
     return res
 
+# --- traducción automática al español (solo titulares de países sin medios en español)
+INDICE = 'https://raw.githubusercontent.com/argosopentech/argospm-index/main/index.json'
+cargados = {}
+
+def paso(desde, hacia, indice):
+    if (desde, hacia) not in cargados:
+        import ctranslate2, sentencepiece
+        m = next(p for p in indice if p['from_code'] == desde and p['to_code'] == hacia)
+        destino = f'/tmp/modelos/{desde}_{hacia}'
+        zipfile.ZipFile(io.BytesIO(bajar(m['links'][0]))).extractall(destino)
+        base = next(pathlib.Path(destino).rglob('metadata.json')).parent
+        sp = sentencepiece.SentencePieceProcessor(model_file=str(base / 'sentencepiece.model'))
+        tr = ctranslate2.Translator(str(base / 'model'))
+        prefijo = json.loads((base / 'metadata.json').read_text()).get('target_prefix', '')
+        def traducir_uno(texto):
+            extra = {'target_prefix': [[prefijo]]} if prefijo else {}
+            piezas = tr.translate_batch([sp.encode(texto, out_type=str)], beam_size=4, **extra)[0].hypotheses[0]
+            return ''.join(p for p in piezas if p != prefijo).replace('▁', ' ').strip()
+        cargados[desde, hacia] = traducir_uno
+    return cargados[desde, hacia]
+
+def traducir(texto, desde, indice):
+    if any(p['from_code'] == desde and p['to_code'] == 'es' for p in indice):
+        return paso(desde, 'es', indice)(texto)
+    return paso('en', 'es', indice)(paso(desde, 'en', indice)(texto))
+
+def traducciones(out, anterior):
+    indice = None
+    for code, (lang, _) in FEEDS.items():
+        if lang == 'es' or code not in out:
+            continue
+        # lo ya traducido no se vuelve a traducir
+        hechas = {x[2]: x[1] for x in anterior.get(code, {}).get('es', [])}
+        es = []
+        for fecha, titulo, url in out[code]['items']:
+            try:
+                if url not in hechas:
+                    if indice is None:
+                        try:
+                            import ctranslate2, sentencepiece
+                        except ImportError:
+                            subprocess.run([sys.executable, '-m', 'pip', 'install', 'ctranslate2', 'sentencepiece'], check=True)
+                        indice = json.loads(bajar(INDICE))
+                    hechas[url] = traducir(titulo, lang, indice)
+                es.append([fecha, hechas[url], url])
+            except Exception as e:
+                print('SIN TRADUCIR', code, lang, e)
+        out[code]['es'] = es
+        print('Traducidos', code, len(es))
+
 def main():
     try:
         with open('news.json', encoding='utf-8') as f:
@@ -108,6 +159,7 @@ def main():
     except (OSError, ValueError):
         out = {}
     ok = 0
+    anterior = json.loads(json.dumps(out))
     for code, (lang, urls) in FEEDS.items():
         for url in urls:
             try:
@@ -123,6 +175,10 @@ def main():
     if not ok:
         raise SystemExit('No se pudo leer ninguna fuente')
     out['_pool'] = pool(out.get('_pool', {}))
+    try:
+        traducciones(out, anterior)
+    except Exception as e:
+        print('La traducción falló; las noticias se publican igual:', e)
     with open('news.json', 'w', encoding='utf-8') as f:
         json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
 
