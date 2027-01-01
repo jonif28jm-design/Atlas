@@ -128,6 +128,17 @@ def traducir(texto, desde, indice):
         return paso(desde, 'es', indice)(texto)
     return paso('en', 'es', indice)(paso(desde, 'en', indice)(texto))
 
+def preparar():
+    try:
+        import ctranslate2, sentencepiece
+    except ImportError:
+        subprocess.run([sys.executable, '-m', 'pip', 'install', 'ctranslate2', 'sentencepiece'], check=True)
+        # lo recién instalado no se ve hasta agregar la carpeta a la búsqueda de Python
+        site.addsitedir(site.getusersitepackages())
+        importlib.invalidate_caches()
+        import ctranslate2, sentencepiece
+    return json.loads(bajar(INDICE))
+
 def traducciones(out, anterior):
     indice = None
     out.pop('_error', None)
@@ -141,15 +152,7 @@ def traducciones(out, anterior):
             try:
                 if url not in hechas:
                     if indice is None:
-                        try:
-                            import ctranslate2, sentencepiece
-                        except ImportError:
-                            subprocess.run([sys.executable, '-m', 'pip', 'install', 'ctranslate2', 'sentencepiece'], check=True)
-                            # lo recién instalado no se ve hasta agregar la carpeta a la búsqueda de Python
-                            site.addsitedir(site.getusersitepackages())
-                            importlib.invalidate_caches()
-                            import ctranslate2, sentencepiece
-                        indice = json.loads(bajar(INDICE))
+                        indice = preparar()
                     hechas[url] = traducir(titulo, lang, indice)
                 es.append([fecha, hechas[url], url])
             except Exception as e:
@@ -186,6 +189,14 @@ def main():
     except Exception as e:
         print('La traducción falló; las noticias se publican igual:', e)
         out['_error'] = f'{type(e).__name__}: {e}'[:300]
+    # noticias de todos los países (GDELT); si falla, se publica lo demás igual
+    out.pop('_error_mundo', None)
+    try:
+        import mundo
+        mundo.actualizar(out, preparar, traducir)
+    except Exception as e:
+        print('Mundo falló:', e)
+        out['_error_mundo'] = f'{type(e).__name__}: {e}'[:300]
     with open('news.json', 'w', encoding='utf-8') as f:
         json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
 

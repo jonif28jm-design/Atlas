@@ -98,8 +98,9 @@ function newsFor(id){
   const terms=ISO[id]?[nameOf({id,properties:{}}),...(ALIAS[lang]?.[id]||[])]:[];
   const tests=(id===MLV?['Malvinas']:terms).map(mentions);
   const hits=(AUTO._pool?.[lang]||[]).filter(x=>tests.some(f=>f(x[1])));
-  const seen=new Set;
-  return[...hits,...own].filter(x=>!seen.has(x[2])&&seen.add(x[2])).slice(0,8);
+  const seen=new Set,w=AUTO._mundo?.[id]||{};
+  const native=(w[lang]||[]).map(x=>x.slice(0,3)),tr=lang==='es'?(w.tr||[]).map(x=>[x[0],x[1],x[2],true]):[];
+  return[...hits,...own.filter(x=>!x[3]),...native,...own.filter(x=>x[3]),...tr].filter(x=>!seen.has(x[2])&&seen.add(x[2])).slice(0,8);
 }
 let AUTO={};
 const AUTO_NOTE={es:'Titulares automáticos, en el idioma original de cada medio.',en:'Automatic headlines, in each outlet’s original language.',pt:'Manchetes automáticas, no idioma original de cada veículo.',fr:'Titres automatiques, dans la langue d’origine de chaque média.',de:'Automatische Schlagzeilen in der Originalsprache des Mediums.',it:'Titoli automatici, nella lingua originale di ogni testata.'};
@@ -131,6 +132,7 @@ const CREDITS=[
  [['Mapa de calles','Street map','Mapa de ruas'],'OpenStreetMap','https://www.openstreetmap.org/copyright',['© colaboradores de OpenStreetMap (ODbL)','© OpenStreetMap contributors (ODbL)','© colaboradores do OpenStreetMap (ODbL)']],
  [['Estilo y teselas','Map tiles','Estilo e blocos do mapa'],'OpenFreeMap · OpenMapTiles','https://openfreemap.org',['Gratuito','Free','Gratuito']],
  [['Traducción de titulares','Headline translation','Tradução das manchetes'],'Argos Translate · OPUS','https://github.com/argosopentech/argos-translate',['Traducción automática; puede tener errores','Machine translation; may contain errors','Tradução automática; pode conter erros']],
+ [['Noticias del mundo','World news','Notícias do mundo'],'The GDELT Project','https://www.gdeltproject.org',['Gratuito','Free','Grátis']],
  [['Fenómenos naturales','Natural events','Fenômenos naturais'],'NASA EONET','https://eonet.gsfc.nasa.gov',['NASA']],
  [['Clima','Weather','Clima'],'MET Norway','https://api.met.no/doc/License',['CC BY 4.0']],
  [['Búsqueda de lugares','Place search','Busca de lugares'],'Nominatim','https://operations.osmfoundation.org/policies/nominatim/',['© OpenStreetMap']],
