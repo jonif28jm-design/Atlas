@@ -1,5 +1,5 @@
 # Lee los RSS de cada país y guarda los titulares en news.json
-import io, json, html, pathlib, subprocess, sys, zipfile, urllib.request, datetime as dt
+import importlib, io, json, html, pathlib, site, subprocess, sys, zipfile, urllib.request, datetime as dt
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 
@@ -130,6 +130,7 @@ def traducir(texto, desde, indice):
 
 def traducciones(out, anterior):
     indice = None
+    out.pop('_error', None)
     for code, (lang, _) in FEEDS.items():
         if lang == 'es' or code not in out:
             continue
@@ -144,11 +145,16 @@ def traducciones(out, anterior):
                             import ctranslate2, sentencepiece
                         except ImportError:
                             subprocess.run([sys.executable, '-m', 'pip', 'install', 'ctranslate2', 'sentencepiece'], check=True)
+                            # lo recién instalado no se ve hasta agregar la carpeta a la búsqueda de Python
+                            site.addsitedir(site.getusersitepackages())
+                            importlib.invalidate_caches()
+                            import ctranslate2, sentencepiece
                         indice = json.loads(bajar(INDICE))
                     hechas[url] = traducir(titulo, lang, indice)
                 es.append([fecha, hechas[url], url])
             except Exception as e:
                 print('SIN TRADUCIR', code, lang, e)
+                out['_error'] = f'{code} {lang}: {type(e).__name__}: {e}'[:300]
         out[code]['es'] = es
         print('Traducidos', code, len(es))
 
@@ -179,6 +185,7 @@ def main():
         traducciones(out, anterior)
     except Exception as e:
         print('La traducción falló; las noticias se publican igual:', e)
+        out['_error'] = f'{type(e).__name__}: {e}'[:300]
     with open('news.json', 'w', encoding='utf-8') as f:
         json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
 
