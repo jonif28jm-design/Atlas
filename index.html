@@ -426,13 +426,38 @@ function pick(list,re){
   const out=[];let n=0;for(const p of paras){if(n>1500)break;out.push(p);n+=p.length}
   return out.length?{title:list[i].title,paras:out}:null;
 }
+async function pageSections(x,page){
+  const j=await api(x+'.wikipedia.org',{action:'parse',page,prop:'text',redirects:1,formatversion:2});
+  const doc=new DOMParser().parseFromString(j.parse.text,'text/html');
+  doc.querySelectorAll('sup.reference,.mw-editsection,style,.noprint').forEach(e=>e.remove());
+  const out=[];let cur=null;
+  for(const n of doc.querySelectorAll('h2,h3,h4,h5,h6,p')){
+    if(n.closest('table,.infobox,.navbox'))continue;
+    const text=n.textContent.trim();
+    if(n.tagName!=='P'){cur={level:+n.tagName[1],title:text,text:[]};out.push(cur)}else if(cur&&text)cur.text.push(text);
+  }
+  return out;
+}
+async function fillCats(id,x,title,cats){
+  // geografía y cultura las tiene cualquier artículo de país: si faltan, el texto llegó incompleto
+  if(cats[0]&&cats[2])return cats;
+  let name=title;try{name=new Intl.DisplayNames([x],{type:'region'}).of(ISO[id])||title}catch(e){}
+  for(const page of new Set([title,name])){
+    try{
+      const all=await pageSections(x,page);
+      cats=CATS.map((c,i)=>cats[i]||pick(all,c[2]));
+    }catch(e){console.warn(e)}
+    if(cats[0]&&cats[2])break;
+  }
+  return cats;
+}
 async function loadWiki(id,l){
   const qid=await countryQid(id);if(!qid)return null;
   const e=(await api('www.wikidata.org',{action:'wbgetentities',ids:qid,props:'sitelinks'})).entities[qid];
   const x=['es','en','pt'].includes(l)&&e.sitelinks?.[l+'wiki']?l:'en',title=e.sitelinks?.[x+'wiki']?.title;if(!title)return null;
   const j=await api(x+'.wikipedia.org',{action:'query',titles:title,prop:'extracts',explaintext:1,exsectionformat:'wiki'});
   const all=sections(Object.values(j.query.pages)[0].extract||'');
-  return{lang:x,url:`https://${x}.wikipedia.org/wiki/${encodeURIComponent(title.replaceAll(' ','_'))}`,cats:CATS.map(c=>pick(all,c[2]))};
+  return{lang:x,url:`https://${x}.wikipedia.org/wiki/${encodeURIComponent(title.replaceAll(' ','_'))}`,cats:await fillCats(id,x,title,CATS.map(c=>pick(all,c[2])))};
 }
 async function loadGov(id,l){
   const q=`SELECT ?p ?vLabel WHERE{?c wdt:P299 "${id}". VALUES ?p{wdt:P122 wdt:P35 wdt:P6} ?c ?p ?v. SERVICE wikibase:label{bd:serviceParam wikibase:language "${l},en".}}`;
