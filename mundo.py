@@ -20,7 +20,7 @@ TX:TM TZ:TZ UG:UG UK:GB UP:UA US:US UV:BF UY:UY UZ:UZ VC:VC VE:VE VM:VN VQ:VI VT
 # direcciones y títulos que no son noticias o son de poco interés
 MALAS_URL = ('/category/', '/categoria/', '/tag/', '/tags/', '/author/', '/autor/', '/seccion/', 'horoscop', 'loteria', 'lottery')
 RELLENO = re.compile(r'hor[óo]scop|quiniela|loter[íi]a|lottery|sorteo|mega.?sena|\bquina\b|lotof[áa]cil|\banime\b|manga|'
-                     r'pron[óo]stico del tiempo|previs[ãa]o do tempo|weather forecast|obituar|crossword|wordle', re.I)
+                     r'pron[óo]stico del tiempo|brand new|new in box|free shipping|for sale|en venta|previs[ãa]o do tempo|weather forecast|obituar|crossword|wordle', re.I)
 
 def titulo_limpio(t, dominio):
     # saca el nombre del medio pegado al final ("Título – Medio")
@@ -74,7 +74,8 @@ def elegir(candidatas, iso, cuantas):
     candidatas.sort(key=lambda x: (x[3].endswith(sufijo), x[0]), reverse=True)
     por_medio, vistos, res = collections.Counter(), set(), []
     for sello, titulo, url, dominio in candidatas:
-        if url in vistos or titulo.lower() in vistos or por_medio[dominio] >= 2:
+        # las páginas de productos en venta no son noticias (también limpia lo guardado antes)
+        if url in vistos or titulo.lower() in vistos or por_medio[dominio] >= 2 or RELLENO.search(titulo) or 'motorward.' in url:
             continue
         vistos.update([url, titulo.lower()])
         por_medio[dominio] += 1
