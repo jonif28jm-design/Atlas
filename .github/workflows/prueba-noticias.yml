@@ -1,0 +1,84 @@
+name: Prueba noticias del mundo
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  prueba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cat > /tmp/prueba.py <<'FIN'
+          import collections, datetime as dt, html, io, re, urllib.request, zipfile
+
+          def bajar(url):
+              req = urllib.request.Request(url, headers={'User-Agent': 'TERRAQIA news reader'})
+              return urllib.request.urlopen(req, timeout=120).read()
+
+          # Un archivo por hora de las últimas 24 h: medios en inglés y en otros idiomas
+          base = 'http://data.gdeltproject.org/gdeltv2/'
+          fin = dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0) - dt.timedelta(hours=1)
+          paises, nombres, vistos = collections.defaultdict(list), {}, set()
+          leidos, fallas = 0, []
+          for h in range(24):
+              sello = (fin - dt.timedelta(hours=h)).strftime('%Y%m%d%H%M%S')
+              for tipo in ('.gkg.csv.zip', '.translation.gkg.csv.zip'):
+                  try:
+                      z = zipfile.ZipFile(io.BytesIO(bajar(base + sello + tipo)))
+                      texto = z.read(z.namelist()[0]).decode('utf-8', 'replace')
+                      leidos += 1
+                  except Exception as e:
+                      fallas.append(f'{sello}{tipo}: {e}')
+                      continue
+                  for linea in texto.split('\n'):
+                      c = linea.split('\t')
+                      if len(c) < 27:
+                          continue
+                      titulo = re.search(r'<PAGE_TITLE>(.*?)</PAGE_TITLE>', c[26])
+                      if not titulo or c[4] in vistos:
+                          continue
+                      titulo = html.unescape(titulo.group(1)).strip()
+                      if titulo.lower() in vistos:
+                          continue
+                      lugares = [x.split('#') for x in c[9].split(';') if x.count('#') >= 3]
+                      cuenta = collections.Counter(x[2] for x in lugares if x[2])
+                      if not cuenta:
+                          continue
+                      pais, n = cuenta.most_common(1)[0]
+                      # solo si la nota trata sobre todo de un país
+                      if n < 0.7 * sum(cuenta.values()):
+                          continue
+                      for x in lugares:
+                          if x[0] == '1':
+                              nombres[x[2]] = x[1]
+                      vistos.update([c[4], titulo.lower()])
+                      idioma = re.search(r'srclc:(\w+)', c[25])
+                      paises[pais].append((idioma.group(1) if idioma else 'eng', c[3], titulo, c[4]))
+
+          orden = sorted(paises, key=lambda p: -len(paises[p]))
+          idiomas = collections.Counter(x[0] for p in paises.values() for x in p)
+          out = ['# Prueba de noticias del mundo (GDELT)', '',
+                 f'Archivos leídos: {leidos} de 48',
+                 f'Países o territorios con al menos 1 noticia: {len(paises)}',
+                 f'Con 5 o más: {sum(len(v) >= 5 for v in paises.values())}',
+                 'Idiomas: ' + ', '.join(f'{k} {v}' for k, v in idiomas.most_common(20)), '',
+                 '## Cantidad por país (códigos FIPS)',
+                 ', '.join(f'{nombres.get(p, p)} [{p}] {len(paises[p])}' for p in orden), '', '## Muestras']
+          # NI Nigeria, AR Argentina, BL Bolivia, PA Paraguay, MG Mongolia, TV Tuvalu, BR Brasil, JA Japón
+          for p in ['NI', 'AR', 'BL', 'PA', 'MG', 'TV', 'BR', 'JA']:
+              out += ['', f'### {nombres.get(p, p)} [{p}]']
+              out += [f'- ({i}) {m}: {t} <{u}>' for i, m, t, u in paises.get(p, [])[:8]] or ['Sin noticias']
+          out += ['', '## Archivos que fallaron'] + (fallas[:10] or ['Ninguno'])
+          open('prueba-noticias.md', 'w', encoding='utf-8').write('\n'.join(out))
+          print('\n'.join(out[:6]))
+          FIN
+          python3 /tmp/prueba.py
+      - run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add prueba-noticias.md
+          git commit -m "Resultado de la prueba de noticias"
+          git pull --rebase
+          git push
