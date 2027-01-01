@@ -194,9 +194,19 @@ function indicators(b,code,ids){
 const hcache={};
 async function getJSON(u){const r=await fetch(u);if(!r.ok)throw r.status;return r.json()}
 const api=(host,params)=>getJSON(`https://${host}/w/api.php?format=json&origin=*&`+new URLSearchParams(params));
+const qids={};
+function countryQid(id){
+  return qids[id]||(qids[id]=(async()=>{
+    const found=await api('www.wikidata.org',{action:'query',list:'search',srsearch:'haswbstatement:P299='+id,srlimit:10});
+    const ids=found.query.search.map(x=>x.title);if(ids.length<2)return ids[0];
+    // el país actual es el que tiene artículos en más idiomas
+    const j=await api('www.wikidata.org',{action:'wbgetentities',ids:ids.join('|'),props:'sitelinks'});
+    const count=q=>Object.keys(j.entities[q]?.sitelinks||{}).length;
+    return ids.sort((a,b)=>count(b)-count(a))[0];
+  })().catch(e=>{delete qids[id];throw e}));
+}
 async function loadHistory(id,l){
-  const found=await api('www.wikidata.org',{action:'query',list:'search',srsearch:'haswbstatement:P299='+id});
-  const qid=found.query.search[0]?.title;if(!qid)return{};
+  const qid=await countryQid(id);if(!qid)return{};
   const get=async q=>(await api('www.wikidata.org',{action:'wbgetentities',ids:q,props:'claims|sitelinks'})).entities[q];
   const country=await get(qid),claim=p=>country.claims?.[p]?.[0]?.mainsnak?.datavalue?.value;
   const out={};
@@ -417,8 +427,7 @@ function pick(list,re){
   return out.length?{title:list[i].title,paras:out}:null;
 }
 async function loadWiki(id,l){
-  const found=await api('www.wikidata.org',{action:'query',list:'search',srsearch:'haswbstatement:P299='+id});
-  const qid=found.query.search[0]?.title;if(!qid)return null;
+  const qid=await countryQid(id);if(!qid)return null;
   const e=(await api('www.wikidata.org',{action:'wbgetentities',ids:qid,props:'sitelinks'})).entities[qid];
   const x=['es','en','pt'].includes(l)&&e.sitelinks?.[l+'wiki']?l:'en',title=e.sitelinks?.[x+'wiki']?.title;if(!title)return null;
   const j=await api(x+'.wikipedia.org',{action:'query',titles:title,prop:'extracts',explaintext:1,exsectionformat:'wiki'});
