@@ -341,6 +341,7 @@ function addMissing(){
   tiny=countries.filter(f=>ISO[f.id]&&d3.geoArea(f)<1e-4);
   setLang(lang);draw();setTimeout(openLink);
 }
+const AREA={es:'Superficie',en:'Area',pt:'Área',fr:'Superficie',de:'Fläche',it:'Superficie',ru:'Площадь',zh:'面积',ja:'面積',ar:'المساحة',hi:'क्षेत्रफल'};
 function compare(b,a){
   const pick=document.createElement('select');pick.style.cssText='width:100%;margin-bottom:8px';
   pick.add(new Option(tx(['⚖️ Comparar con…','⚖️ Compare with…','⚖️ Comparar com…']),''));
@@ -350,6 +351,13 @@ function compare(b,a){
     out.replaceChildren();const o=countries.find(f=>f.id===pick.value);if(!o)return;
     const line=(label,x,y,head)=>{const d=el('div','');d.style.cssText='display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px'+(head?';font-weight:700':'');const cells=[el('span',label),el('span',x),el('span',y)];d.append(...cells);out.append(d);return cells};
     line('',nameOf(a),nameOf(o),true);
+    const pair=[a,o],km=f=>INFO[f.id]?.area||f.properties.km,list=(f,k,fn)=>Object.entries(INFO[f.id]?.[k]||{}).map(fn).join(', ')||'—';
+    const area=f=>km(f)>0?new Intl.NumberFormat(lang,{maximumFractionDigits:km(f)<10?2:0}).format(km(f))+' km²':'—';
+    line(AREA[lang]||AREA.en,...pair.map(area));
+    const capCells=line(LB[lang][0],...pair.map(f=>capOf(f.id)||'—'));
+    loadCaps(lang).then(()=>pair.forEach((f,i)=>{capCells[i+1].textContent=capOf(f.id)||'—'}));
+    line(LB[lang][1],...pair.map(f=>list(f,'languages',([k,v])=>dn('language',k,v))));
+    line(LB[lang][2],...pair.map(f=>list(f,'currencies',([k,v])=>dn('currency',k,v.name))));
     for(const id of['SP.POP.TOTL','NY.GDP.PCAP.CD','SP.DYN.LE00.IN','FP.CPI.TOTL.ZG','SL.UEM.TOTL.ZS']){
       const cells=line(tx(IND[id]),'…','…');
       [a,o].forEach((f,i)=>wb(ISO[f.id],id).then(d=>{cells[i+1].textContent=d&&d.value!=null?new Intl.NumberFormat(lang,{maximumFractionDigits:1,notation:d.value>1e6?'compact':'standard'}).format(d.value)+' ('+d.date+')':'—'}).catch(()=>{cells[i+1].textContent='—'}));
