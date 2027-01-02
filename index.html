@@ -1047,7 +1047,7 @@ function startMap(){
     map.addLayer({id:'sel',type:'fill',source:'sel',paint:{'fill-color':'#ffc857','fill-opacity':['interpolate',['linear'],['zoom'],3,.7,6,.3,9,0]}},top);
     map.addLayer({id:'tiny',type:'circle',source:'tiny',maxzoom:7,paint:{'circle-radius':['case',['get','on'],6,3],'circle-color':['case',['get','on'],'#ffc857','#fff']}});
     map.addLayer({id:'quakes',type:'circle',source:'quakes',paint:{'circle-radius':['get','r'],'circle-color':['get','c'],'circle-opacity':.75,'circle-stroke-color':'#fff','circle-stroke-width':1}});
-    map.addLayer({id:'near',type:'circle',source:'near',paint:{'circle-radius':8,'circle-color':'#4cc3ff','circle-stroke-color':'#fff','circle-stroke-width':2}});
+    map.addLayer({id:'near',type:'circle',source:'near',paint:{'circle-radius':8,'circle-color':'#e5262b','circle-stroke-color':'#fff','circle-stroke-width':2}});
     ready=true;drawn=0;mapLang();draw();paintSel();setTimeout(openLink);
   });
   map.on('click',tap);
